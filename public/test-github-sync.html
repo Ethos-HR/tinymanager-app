@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GitHub Sync Test - Standalone</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 {
+      color: #58a6ff;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    button {
+      background: #238636;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #2ea043;
+    }
+    button:disabled {
+      background: #30363d;
+      cursor: not-allowed;
+    }
+    .logs {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 16px;
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 13px;
+      max-height: 600px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .summary-item {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .summary-item strong {
+      display: block;
+      color: #58a6ff;
+      margin-bottom: 8px;
+    }
+    .success { color: #3fb950; }
+    .error { color: #f85149; }
+    .warning { color: #d29922; }
+    .loading {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid #30363d;
+      border-top-color: #58a6ff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 GitHub Sync Test - Standalone Endpoint</h1>
+    
+    <div class="card">
+      <p style="margin-bottom: 16px;">
+        This page tests the standalone GitHub sync endpoint without requiring full authentication.
+        Click the button below to run the test.
+      </p>
+      <button id="test-btn" onclick="runTest()">Run GitHub Sync Test</button>
+    </div>
+    
+    <div class="card" id="results-card" style="display: none;">
+      <h2 style="margin-bottom: 16px; color: #58a6ff;">Results</h2>
+      <div id="summary" class="summary"></div>
+      <div style="margin-top: 20px;">
+        <strong style="color: #58a6ff; margin-bottom: 8px; display: block;">Logs:</strong>
+        <div id="logs" class="logs"></div>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    async function runTest() {
+      const btn = document.getElementById('test-btn');
+      const resultsCard = document.getElementById('results-card');
+      const logsDiv = document.getElementById('logs');
+      const summaryDiv = document.getElementById('summary');
+      
+      btn.disabled = true;
+      btn.innerHTML = '<span class="loading"></span> Running test...';
+      resultsCard.style.display = 'block';
+      logsDiv.textContent = 'Starting test...\n';
+      summaryDiv.innerHTML = '';
+      
+      try {
+        const response = await fetch('/api/github/test-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        
+        const result = await response.json();
+        
+        // Display logs
+        if (result.logs && Array.isArray(result.logs)) {
+          logsDiv.textContent = result.logs.join('\n');
+        } else {
+          logsDiv.textContent = JSON.stringify(result, null, 2);
+        }
+        
+        // Display summary
+        if (result.summary) {
+          summaryDiv.innerHTML = `
+            <div class="summary-item">
+              <strong>Organization</strong>
+              <div>${result.summary.organization || 'N/A'}</div>
+            </div>
+            <div class="summary-item">
+              <strong>Account Type</strong>
+              <div>${result.summary.accountType || 'N/A'}</div>
+            </div>
+            <div class="summary-item">
+              <strong>Total Members</strong>
+              <div class="${result.summary.totalMembers > 9 ? 'success' : 'warning'}" style="font-size: 24px; font-weight: bold;">
+                ${result.summary.totalMembers || 0}
+              </div>
+            </div>
+            <div class="summary-item">
+              <strong>Pages Fetched</strong>
+              <div>${result.summary.pagesFetched || 0}</div>
+            </div>
+            <div class="summary-item">
+              <strong>Duration</strong>
+              <div>${result.summary.duration || 'N/A'}</div>
+            </div>
+            <div class="summary-item">
+              <strong>Status</strong>
+              <div class="${result.ok ? 'success' : 'error'}" style="font-weight: bold;">
+                ${result.ok ? '✅ SUCCESS' : '❌ FAILED'}
+              </div>
+            </div>
+          `;
+        }
+        
+        // Scroll to results
+        resultsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        
+      } catch (error) {
+        logsDiv.textContent = `Error: ${error.message}\n\n${error.stack || ''}`;
+        summaryDiv.innerHTML = `
+          <div class="summary-item">
+            <strong>Status</strong>
+            <div class="error" style="font-weight: bold;">❌ ERROR</div>
+          </div>
+        `;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run GitHub Sync Test Again';
+      }
+    }
+    
+    // Auto-run on page load (optional)
+    // window.addEventListener('DOMContentLoaded', () => {
+    //   setTimeout(runTest, 1000);
+    // });
+  </script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Connect Trello</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>window.addEventListener('DOMContentLoaded',async()=>{ TM.initTheme(); TM.initShell('connections');
+    try {
+      const r = await fetch('/connections', { headers: { 'X-Tenant-Id': 't1' } });
+      const j = await r.json();
+      const trello = (j.items||[]).find((x)=>x.provider==='trello');
+      if (trello && trello.oauthJson) {
+        try {
+          const creds = trello.oauthJson;
+          if (creds.apiKey) document.getElementById('trelloApiKey').value = creds.apiKey;
+          if (creds.apiSecret) document.getElementById('trelloApiSecret').value = creds.apiSecret;
+          if (creds.token) document.getElementById('trelloToken').value = creds.token;
+        } catch {}
+      }
+    } catch {}
+  });</script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Connect Trello (Power-Up)</h2>
+        <a class="btn-outline" href="/ui/connections.html" title="Voltar">Voltar</a>
+      </div>
+      <p class="muted">TinyManager integrates with Trello via a Power-Up installed on your boards. Provide your Power-Up API credentials below.</p>
+      <ol>
+        <li>In Trello, open your board → Power-Ups → search for <strong>TinyManager</strong> and install.</li>
+        <li>Get your Power-Up <strong>API Key</strong> and <strong>API Secret</strong> from your Trello developer settings, and a <strong>User Token</strong>.</li>
+        <li>Return here, save the credentials to start a sync that fetches members and recent activities.</li>
+      </ol>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1fr; gap:10px;">
+        <input class="input" id="trelloApiKey" placeholder="Power-Up API Key" />
+        <input class="input" id="trelloApiSecret" placeholder="Power-Up API Secret" />
+        <input class="input" id="trelloToken" placeholder="User Token (auto)" />
+      </div>
+      <div style="margin-top:12px; display:flex; gap:10px;">
+        <a class="btn" href="https://trello.com/power-ups" target="_blank" rel="noopener">Open Trello Power-Ups</a>
+        <button class="btn" id="btn-save">Save & sync</button>
+      </div>
+      <p class="muted" style="margin-top:8px;">Ao salvar, iniciamos imediatamente uma sincronização para buscar membros e atividades.</p>
+      <pre id="logs" class="card" style="margin-top:16px; white-space:pre-wrap"></pre>
+    </div>
+  </div>
+  <script>
+    async function postJSON(url, data){
+      const r = await fetch(url, { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        credentials: 'include',
+        body: JSON.stringify(data) 
+      });
+      const text = await r.text();
+      let json;
+      try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+      if (!r.ok) throw { status: r.status, body: json, raw: text };
+      return json;
+    }
+    async function runFlow(apiKey, apiSecret, token, logs){
+      logs.textContent = 'Validating credentials...\n';
+      const valid = await postJSON('/integrations/trello/validate', { apiKey, token });
+      if (!valid.ok) { logs.textContent += 'Invalid credentials.\n'; return; }
+      logs.textContent += `Authenticated as @${valid.me?.username}. Saving credentials...\n`;
+      await postJSON('/integrations/trello/credentials', { apiKey, apiSecret, token });
+      logs.textContent += 'Saved. Starting sync...\n';
+      const res = await postJSON('/integrations/trello/sync', {});
+      (res.logs || []).forEach(l => logs.textContent += l + '\n');
+      logs.textContent += `Members: ${res.members?.length || 0}\nActivities: ${res.activities?.length || 0}\n`;
+      // go back to connections after success
+      setTimeout(()=>{ location.href = '/ui/connections.html'; }, 800);
+    }
+    function openTokenWindow(apiKey){
+      const redirect = encodeURIComponent(location.origin + '/ui/connect/trello-token.html');
+      const url = `https://trello.com/1/authorize?expiration=30days&name=TinyManager&scope=read,write&response_type=token&key=${encodeURIComponent(apiKey)}&return_url=${redirect}`;
+      return window.open(url, 'trello_oauth', 'width=520,height=720');
+    }
+    window.addEventListener('message', (ev) => {
+      if (ev.origin !== location.origin) return;
+      if (ev.data && ev.data.trelloToken) {
+        const t = document.getElementById('trelloToken');
+        t.value = ev.data.trelloToken;
+        const logs = document.getElementById('logs');
+        logs.textContent += 'Token received from Trello.\n';
+        // auto-continue if key/secret are present
+        const apiKey = (document.getElementById('trelloApiKey')).value.trim();
+        const apiSecret = (document.getElementById('trelloApiSecret')).value.trim();
+        const btn = document.getElementById('btn-save');
+        if (apiKey && apiSecret) {
+          btn.disabled = true;
+          runFlow(apiKey, apiSecret, t.value.trim(), logs).catch(e=>{
+            if (e && typeof e === 'object') {
+              logs.textContent += `Error ${e.status || ''}: ${e.raw || ''}\n`;
+              if (e.body && e.body.error) logs.textContent += `Message: ${e.body.error}\n`;
+            } else {
+              logs.textContent += 'Error: ' + String(e) + '\n';
+            }
+          }).finally(()=>{ btn.disabled = false; });
+        }
+      }
+    });
+    document.getElementById('btn-save').addEventListener('click', async () => {
+      const apiKey = (document.getElementById('trelloApiKey')).value.trim();
+      const apiSecret = (document.getElementById('trelloApiSecret')).value.trim();
+      const token = (document.getElementById('trelloToken')).value.trim();
+      const logs = document.getElementById('logs');
+      if (!apiKey || !apiSecret) { logs.textContent = 'Please provide API Key and Secret'; return; }
+      if (!token) {
+        logs.textContent = 'Opening Trello to authorize token...\n';
+        openTokenWindow(apiKey);
+        return;
+      }
+      const btn = document.getElementById('btn-save');
+      btn.disabled = true;
+      runFlow(apiKey, apiSecret, token, logs).catch(e=>{
+        if (e && typeof e === 'object') {
+          logs.textContent += `Error ${e.status || ''}: ${e.raw || ''}\n`;
+          if (e.body && e.body.error) logs.textContent += `Message: ${e.body.error}\n`;
+        } else {
+          logs.textContent += 'Error: ' + String(e) + '\n';
+        }
+      }).finally(()=>{ btn.disabled = false; });
+    });
+  </script>
+</body>
+</html>
+

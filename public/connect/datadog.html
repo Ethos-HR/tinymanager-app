@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Connect Datadog</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>
+    async function save(){
+      const apiKey = String(document.getElementById('apiKey').value||'').trim();
+      const appKey = String(document.getElementById('appKey').value||'').trim();
+      const site = String(document.getElementById('site').value||'datadoghq.com').trim();
+      const r = await fetch('/integrations/datadog/credentials', { method:'POST', headers:{ 'Content-Type':'application/json', 'X-Tenant-Id':'t1' }, body: JSON.stringify({ apiKey, appKey, site }) });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { alert('Falha ao salvar credenciais Datadog: ' + (j.error||r.status)); return; }
+      alert('Credenciais Datadog salvas. Iniciando sync...');
+      const month = new Date().toISOString().slice(0,7);
+      const s = await fetch('/integrations/datadog/sync?month='+encodeURIComponent(month), { method:'POST', headers:{ 'X-Tenant-Id':'t1' } });
+      const sj = await s.json();
+      if (!s.ok || !sj.ok) { alert('Falha no sync: ' + (sj.error||s.status)); return; }
+      alert('Sync concluído: ' + sj.upserts + ' custos upsertados');
+      window.location.href = '/finops/costs.html';
+    }
+    window.addEventListener('DOMContentLoaded', () => { TM.initTheme(); TM.initShell('connections'); });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Conectar Datadog</h2>
+        <a class="btn-outline" href="/ui/connections.html" title="Voltar">Voltar</a>
+      </div>
+      <div style="display:grid; gap:10px; max-width:520px;">
+        <label>API Key <input id="apiKey" class="input" /></label>
+        <label>Application Key <input id="appKey" class="input" /></label>
+        <label>Site <input id="site" class="input" value="datadoghq.com" /></label>
+        <div>
+          <button class="btn" onclick="save()">Salvar e sincronizar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+

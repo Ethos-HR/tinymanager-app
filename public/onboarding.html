@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Onboarding</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <style>
+    .onboarding-container {
+      max-width: 600px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    .step {
+      display: none;
+    }
+    .step.active {
+      display: block;
+    }
+    .step-header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    .step-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    .step-description {
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .step-progress {
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+      margin-bottom: 2rem;
+    }
+    .progress-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.2s;
+    }
+    .progress-dot.active {
+      background: var(--primary);
+    }
+    .progress-dot.completed {
+      background: var(--success);
+    }
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .choice-card {
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .choice-card:hover {
+      border-color: var(--primary);
+      background: var(--primary-light);
+    }
+    .choice-card.selected {
+      border-color: var(--primary);
+      background: var(--primary-light);
+    }
+    .choice-icon {
+      font-size: 2rem;
+      margin-bottom: 0.5rem;
+    }
+    .choice-title {
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    .choice-description {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    .form-label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+    }
+    .form-input {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    .form-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-light);
+    }
+    .form-error {
+      color: var(--error);
+      font-size: 0.875rem;
+      margin-top: 0.25rem;
+    }
+    .invite-list {
+      margin-bottom: 1rem;
+    }
+    .invite-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 0.5rem;
+    }
+    .invite-email {
+      flex: 1;
+    }
+    .invite-role {
+      min-width: 100px;
+    }
+    .invite-remove {
+      color: var(--error);
+      cursor: pointer;
+    }
+    .integration-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .integration-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .integration-card:hover {
+      border-color: var(--primary);
+    }
+    .integration-card.connected {
+      border-color: var(--success);
+      background: var(--success-light);
+    }
+    .integration-icon {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .integration-name {
+      font-weight: 500;
+      margin-bottom: 0.25rem;
+    }
+    .integration-status {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+    .step-actions {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 2rem;
+    }
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--secondary-text);
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .btn-primary:disabled {
+      background: var(--text-muted);
+      cursor: not-allowed;
+    }
+    .loading {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid transparent;
+      border-top: 2px solid currentColor;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .success-message {
+      text-align: center;
+      padding: 2rem;
+    }
+    .success-icon {
+      font-size: 3rem;
+      color: var(--success);
+      margin-bottom: 1rem;
+    }
+    .success-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    .success-description {
+      color: var(--text-muted);
+      margin-bottom: 2rem;
+    }
+    @media (max-width: 640px) {
+      .choice-grid {
+        grid-template-columns: 1fr;
+      }
+      .step-actions {
+        flex-direction: column;
+        gap: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div class="onboarding-container">
+    <!-- Step 1: Choose Create or Join -->
+    <div class="step active" id="step-1">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot active"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+        </div>
+        <h1 class="step-title">Welcome to TinyManager</h1>
+        <p class="step-description">Let's get you set up. Choose how you'd like to get started.</p>
+      </div>
+      <div class="choice-grid">
+        <div class="choice-card" data-choice="create">
+          <div class="choice-icon">🏢</div>
+          <div class="choice-title">Create Organization</div>
+          <div class="choice-description">Start fresh with your own organization</div>
+        </div>
+        <div class="choice-card" data-choice="join">
+          <div class="choice-icon">🔗</div>
+          <div class="choice-title">Join with Invite</div>
+          <div class="choice-description">Join an existing organization with an invite code</div>
+        </div>
+      </div>
+      <div class="step-actions">
+        <div></div>
+        <button class="btn-primary" id="btn-step-1-next" disabled>Continue</button>
+      </div>
+    </div>
+
+    <!-- Step 2A: Create Organization -->
+    <div class="step" id="step-2a">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot active"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+        </div>
+        <h1 class="step-title">Create Organization</h1>
+        <p class="step-description">Set up your organization details</p>
+      </div>
+      <form id="create-org-form">
+        <div class="form-group">
+          <label class="form-label" for="org-name">Organization Name</label>
+          <input type="text" id="org-name" class="form-input" placeholder="Enter organization name" required>
+          <div class="form-error" id="org-name-error"></div>
+        </div>
+      </form>
+      <div class="step-actions">
+        <button class="btn-secondary" id="btn-step-2a-back">Back</button>
+        <button class="btn-primary" id="btn-step-2a-next">Create Organization</button>
+      </div>
+    </div>
+
+    <!-- Step 2B: Join with Invite -->
+    <div class="step" id="step-2b">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot active"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+        </div>
+        <h1 class="step-title">Join Organization</h1>
+        <p class="step-description">Enter the invite code you received</p>
+      </div>
+      <form id="join-org-form">
+        <div class="form-group">
+          <label class="form-label" for="invite-token">Invite Code</label>
+          <input type="text" id="invite-token" class="form-input" placeholder="Enter invite code" required>
+          <div class="form-error" id="invite-token-error"></div>
+        </div>
+      </form>
+      <div class="step-actions">
+        <button class="btn-secondary" id="btn-step-2b-back">Back</button>
+        <button class="btn-primary" id="btn-step-2b-next">Join Organization</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Invite Teammates -->
+    <div class="step" id="step-3">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot active"></div>
+          <div class="progress-dot"></div>
+          <div class="progress-dot"></div>
+        </div>
+        <h1 class="step-title">Invite Teammates</h1>
+        <p class="step-description">Add team members to your organization (optional)</p>
+      </div>
+      <div class="form-group">
+        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+          <input type="email" id="invite-email" class="form-input" placeholder="Enter email address" style="flex: 1;">
+          <select id="invite-role" class="form-input" style="width: 120px;">
+            <option value="MEMBER">Member</option>
+            <option value="ADMIN">Admin</option>
+          </select>
+          <button type="button" class="btn-primary" id="btn-add-invite">Add</button>
+        </div>
+        <div class="invite-list" id="invite-list"></div>
+      </div>
+      <div class="step-actions">
+        <button class="btn-secondary" id="btn-step-3-back">Back</button>
+        <button class="btn-primary" id="btn-step-3-next">Continue</button>
+      </div>
+    </div>
+
+    <!-- Step 4: Connect Integrations -->
+    <div class="step" id="step-4">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot active"></div>
+          <div class="progress-dot"></div>
+        </div>
+        <h1 class="step-title">Connect Integrations</h1>
+        <p class="step-description">Set up integrations to get the most out of TinyManager (optional)</p>
+      </div>
+      <div class="integration-grid" id="integration-grid">
+        <!-- Will be populated by JavaScript -->
+      </div>
+      <div class="step-actions">
+        <button class="btn-secondary" id="btn-step-4-back">Back</button>
+        <button class="btn-primary" id="btn-step-4-next">Continue</button>
+      </div>
+    </div>
+
+    <!-- Step 5: Done -->
+    <div class="step" id="step-5">
+      <div class="step-header">
+        <div class="step-progress">
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot completed"></div>
+          <div class="progress-dot active"></div>
+        </div>
+        <div class="success-message">
+          <div class="success-icon">✅</div>
+          <h1 class="success-title">You're all set!</h1>
+          <p class="success-description">Your organization is ready. You can start using TinyManager right away.</p>
+          <button class="btn-primary" id="btn-go-to-dashboard">Go to Dashboard</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    class OnboardingWizard {
+      constructor() {
+        this.currentStep = 1;
+        this.choice = null;
+        this.invites = [];
+        this.organization = null;
+        this.init();
+      }
+
+      init() {
+        this.bindEvents();
+        this.loadIntegrations();
+        this.checkExistingOrg();
+      }
+
+      async checkExistingOrg() {
+        try {
+          const response = await fetch('/api/orgs', { credentials: 'include' });
+          const data = await response.json();
+          
+          if (data.items && data.items.length > 0) {
+            // User already has organizations, redirect to dashboard
+            window.location.href = '/dashboard/';
+          }
+        } catch (error) {
+          console.error('Error checking existing org:', error);
+        }
+      }
+
+      bindEvents() {
+        // Step 1: Choice selection
+        document.querySelectorAll('.choice-card').forEach(card => {
+          card.addEventListener('click', () => {
+            console.log('Choice card clicked:', card.dataset.choice);
+            document.querySelectorAll('.choice-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+            this.choice = card.dataset.choice;
+            const continueBtn = document.getElementById('btn-step-1-next');
+            if (continueBtn) {
+              continueBtn.disabled = false;
+              console.log('Continue button enabled');
+            } else {
+              console.error('Continue button not found');
+            }
+          });
+        });
+
+        document.getElementById('btn-step-1-next').addEventListener('click', () => {
+          if (this.choice === 'create') {
+            this.showStep('step-2a');
+          } else if (this.choice === 'join') {
+            this.showStep('step-2b');
+          }
+        });
+
+        // Step 2A: Create organization
+        document.getElementById('btn-step-2a-back').addEventListener('click', () => this.showStep('step-1'));
+        document.getElementById('btn-step-2a-next').addEventListener('click', () => this.createOrganization());
+
+        // Step 2B: Join organization
+        document.getElementById('btn-step-2b-back').addEventListener('click', () => this.showStep('step-1'));
+        document.getElementById('btn-step-2b-next').addEventListener('click', () => this.joinOrganization());
+
+        // Step 3: Invite teammates
+        document.getElementById('btn-step-3-back').addEventListener('click', () => {
+          if (this.choice === 'create') {
+            this.showStep('step-2a');
+          } else {
+            this.showStep('step-2b');
+          }
+        });
+        document.getElementById('btn-step-3-next').addEventListener('click', () => this.showStep('step-4'));
+        document.getElementById('btn-add-invite').addEventListener('click', () => this.addInvite());
+
+        // Step 4: Connect integrations
+        document.getElementById('btn-step-4-back').addEventListener('click', () => this.showStep('step-3'));
+        document.getElementById('btn-step-4-next').addEventListener('click', () => this.showStep('step-5'));
+
+        // Step 5: Done
+        document.getElementById('btn-go-to-dashboard').addEventListener('click', () => {
+          window.location.href = '/dashboard/';
+        });
+      }
+
+      showStep(stepId) {
+        document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+        document.getElementById(stepId).classList.add('active');
+        
+        // Update progress dots
+        const stepNumber = parseInt(stepId.split('-')[1]);
+        document.querySelectorAll('.progress-dot').forEach((dot, index) => {
+          dot.classList.remove('active', 'completed');
+          if (index < stepNumber) {
+            dot.classList.add('completed');
+          } else if (index === stepNumber - 1) {
+            dot.classList.add('active');
+          }
+        });
+      }
+
+      async createOrganization() {
+        const name = document.getElementById('org-name').value.trim();
+        const errorEl = document.getElementById('org-name-error');
+        
+        if (!name) {
+          errorEl.textContent = 'Organization name is required';
+          return;
+        }
+
+        const btn = document.getElementById('btn-step-2a-next');
+        const originalText = btn.textContent;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="loading"></span> Creating...';
+
+        try {
+          console.log('Creating organization:', name);
+          console.log('Sending POST request to /api/orgs');
+          
+          const fetchPromise = fetch('/api/orgs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ name })
+          });
+          
+          // Add timeout to fetch
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error('Request timeout after 30 seconds')), 30000);
+          });
+          
+          console.log('Fetch promise created, waiting for response...');
+          
+          const response = await Promise.race([fetchPromise, timeoutPromise]).catch(fetchError => {
+            console.error('Fetch error caught:', fetchError);
+            console.error('Error type:', fetchError.constructor?.name || typeof fetchError);
+            console.error('Error message:', fetchError.message || String(fetchError));
+            throw new Error('Network error: ' + (fetchError.message || 'Failed to connect to server'));
+          });
+          
+          console.log('Response received!');
+          console.log('Response status:', response.status, response.statusText);
+
+          if (!response.ok) {
+            let errorMsg = 'Unknown error';
+            try {
+              const errorData = await response.json();
+              errorMsg = errorData.error || errorData.message || JSON.stringify(errorData);
+            } catch {
+              errorMsg = await response.text().catch(() => `HTTP ${response.status}: ${response.statusText}`);
+            }
+            console.error('Server error:', errorMsg);
+            throw new Error(errorMsg);
+          }
+
+          const data = await response.json();
+          console.log('Organization created successfully:', data);
+          // Backend returns 'org', but we also check for 'organization' for compatibility
+          this.organization = data.org || data.organization;
+          if (!this.organization) {
+            throw new Error('Organization data not found in response');
+          }
+          this.showStep('step-3');
+        } catch (error) {
+          console.error('Error creating organization:', error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          errorEl.textContent = errorMessage;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+
+      async joinOrganization() {
+        const token = document.getElementById('invite-token').value.trim();
+        const errorEl = document.getElementById('invite-token-error');
+        
+        if (!token) {
+          errorEl.textContent = 'Invite code is required';
+          return;
+        }
+
+        const btn = document.getElementById('btn-step-2b-next');
+        const originalText = btn.textContent;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="loading"></span> Joining...';
+
+        try {
+          const response = await fetch('/api/invites/accept', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ token })
+          });
+
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.message || 'Failed to join organization');
+          }
+
+          const data = await response.json();
+          this.organization = data.organization;
+          this.showStep('step-3');
+        } catch (error) {
+          errorEl.textContent = error.message;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+
+      addInvite() {
+        const email = document.getElementById('invite-email').value.trim();
+        const role = document.getElementById('invite-role').value;
+
+        if (!email) return;
+
+        this.invites.push({ email, role });
+        this.renderInviteList();
+        
+        document.getElementById('invite-email').value = '';
+      }
+
+      renderInviteList() {
+        const container = document.getElementById('invite-list');
+        container.innerHTML = '';
+
+        this.invites.forEach((invite, index) => {
+          const item = document.createElement('div');
+          item.className = 'invite-item';
+          item.innerHTML = `
+            <span class="invite-email">${invite.email}</span>
+            <span class="invite-role">${invite.role}</span>
+            <span class="invite-remove" onclick="onboardingWizard.removeInvite(${index})">×</span>
+          `;
+          container.appendChild(item);
+        });
+      }
+
+      removeInvite(index) {
+        this.invites.splice(index, 1);
+        this.renderInviteList();
+      }
+
+      async loadIntegrations() {
+        const integrations = [
+          { id: 'github', name: 'GitHub', icon: '🐙', description: 'Connect your repositories' },
+          { id: 'slack', name: 'Slack', icon: '💬', description: 'Team communication' },
+          { id: 'discord', name: 'Discord', icon: '🎮', description: 'Community chat' },
+          { id: 'trello', name: 'Trello', icon: '📋', description: 'Project management' },
+          { id: 'aws', name: 'AWS', icon: '☁️', description: 'Cloud costs' },
+          { id: 'azure', name: 'Azure', icon: '🔷', description: 'Microsoft cloud' },
+          { id: 'datadog', name: 'Datadog', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="#632CA6"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-1.5-8.5c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S8.172 12 9 12s1.5.672 1.5 1.5zm6 0c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S14.172 12 15 12s1.5.672 1.5 1.5zm-3 2.5c-1.381 0-2.5-1.119-2.5-2.5 0-.276.045-.543.126-.789C9.728 13.174 9.373 13 9 13c-1.105 0-2 .895-2 2 0 .552.224 1.05.585 1.414C7.95 16.95 8.448 17.5 9 17.5h6c.552 0 1.05-.55 1.415-1.086.361-.364.585-.862.585-1.414 0-1.105-.895-2-2-2-.373 0-.728.174-.876.211.081.246.126.513.126.789 0 1.381-1.119 2.5-2.5 2.5z"/></svg>', description: 'Monitoring' },
+          { id: 'mongoatlas', name: 'MongoDB Atlas', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="#00ED64"><path d="M17.193 9.555c-1.264-5.58-4.252-7.414-4.252-7.414S9.582 3.975 8.318 9.555c-.18.788-.1 1.527.18 2.11l1.625 2.76 1.625-2.76c.28-.583.36-1.322.18-2.11zm1.139 2.83c.35.75.42 1.6.18 2.38l-1.5 2.6c-.28.58-.78 1-1.34 1.21-.18.07-.38.12-.58.14a2.97 2.97 0 0 1-2.14-.35c-.28-.15-.52-.35-.7-.58l-1.5-2.6c-.24-.78-.17-1.63.18-2.38.35-.75.95-1.33 1.68-1.65.73-.32 1.55-.35 2.3-.1.75.25 1.4.75 1.85 1.4.45.65.7 1.43.7 2.23 0 .8-.25 1.58-.7 2.23z"/><path d="M12 22s8-4.58 8-13a8 8 0 1 0-16 0c0 8.42 8 13 8 13z"/></svg>', description: 'Database costs' }
+        ];
+
+        const container = document.getElementById('integration-grid');
+        container.innerHTML = '';
+
+        integrations.forEach(integration => {
+          const card = document.createElement('div');
+          card.className = 'integration-card';
+          card.innerHTML = `
+            <div class="integration-icon">${integration.icon}</div>
+            <div class="integration-name">${integration.name}</div>
+            <div class="integration-status">Not connected</div>
+          `;
+          
+          card.addEventListener('click', () => {
+            window.location.href = `/ui/connect/${integration.id}.html`;
+          });
+          
+          container.appendChild(card);
+        });
+      }
+
+      async sendInvites() {
+        if (this.invites.length === 0) return;
+
+        try {
+          for (const invite of this.invites) {
+            await fetch(`/api/orgs/${this.organization.id}/invites`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(invite)
+            });
+          }
+        } catch (error) {
+          console.error('Error sending invites:', error);
+        }
+      }
+    }
+
+    // Initialize when DOM is loaded
+    let onboardingWizard;
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        TM.initTheme();
+        TM.initShell('onboarding');
+        onboardingWizard = new OnboardingWizard();
+        console.log('OnboardingWizard initialized');
+      } catch (error) {
+        console.error('Error initializing OnboardingWizard:', error);
+      }
+    });
+  </script>
+</body>
+</html>

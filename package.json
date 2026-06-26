@@ -1,0 +1,9 @@
+{
+  "name": "tinymanager-app",
+  "version": "0.1.0",
+  "private": false,
+  "scripts": {
+    "verify": "node scripts/render-vercel-config.mjs",
+    "build": "node scripts/render-vercel-config.mjs"
+  }
+}

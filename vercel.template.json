@@ -1,0 +1,15 @@
+{
+  "framework": null,
+  "buildCommand": "node scripts/render-vercel-config.mjs",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://API_URL_PLACEHOLDER/api/:path*" },
+    { "source": "/auth/:path*", "destination": "https://API_URL_PLACEHOLDER/auth/:path*" },
+    { "source": "/integrations/google/:path*", "destination": "https://API_URL_PLACEHOLDER/integrations/google/:path*" },
+    { "source": "/sync-all", "destination": "https://API_URL_PLACEHOLDER/sync-all" },
+    { "source": "/integrations/github/sync", "destination": "https://API_URL_PLACEHOLDER/integrations/github/sync" },
+    { "source": "/integrations/trello/sync", "destination": "https://API_URL_PLACEHOLDER/integrations/trello/sync" },
+    { "source": "/integrations/mongoatlas/sync", "destination": "https://API_URL_PLACEHOLDER/integrations/mongoatlas/sync" },
+    { "source": "/integrations/datadog/sync", "destination": "https://API_URL_PLACEHOLDER/integrations/datadog/sync" }
+  ]
+}

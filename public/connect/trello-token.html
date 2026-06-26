@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Trello Token</title>
+  <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:24px;color:#e6edf3;background:#0b0f14}</style>
+</head>
+<body>
+  <h3>Finalizing Trello authorization…</h3>
+  <p id="msg">Reading token…</p>
+  <script>
+    (function(){
+      try {
+        const hash = location.hash || '';
+        const params = new URLSearchParams(hash.replace(/^#/, ''));
+        const token = params.get('token');
+        if (token && window.opener) {
+          window.opener.postMessage({ trelloToken: token }, location.origin);
+          document.getElementById('msg').textContent = 'Token received. You may close this tab.';
+          setTimeout(() => window.close(), 1200);
+        } else {
+          document.getElementById('msg').textContent = 'Token not found in URL.';
+        }
+      } catch (e) {
+        document.getElementById('msg').textContent = 'Error reading token.';
+      }
+    })();
+  </script>
+</body>
+</html>
+
+
+
+
+

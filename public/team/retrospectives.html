@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Retrospectives</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let totalItems = 0;
+    let teams = []; 
+    let retrospectives = [];
+    let modalMode = 'create'; // 'create' | 'edit'
+    let currentRetrospectiveId = '';
+
+    async function loadTeams(){
+      try {
+        const r = await fetch('/api/teams', { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load teams');
+        const j = await r.json(); 
+        teams = j.items||[];
+        
+        // Populate team select
+        const select = document.getElementById('team-select');
+        if (select) {
+          select.innerHTML = '<option value="">Select a team...</option>';
+          teams.forEach(team => {
+            const opt = document.createElement('option');
+            opt.value = team.id;
+            opt.textContent = team.name;
+            select.appendChild(opt);
+          });
+        }
+      } catch(e) {
+        console.error('Error loading teams:', e);
+        // Add placeholder option
+        const select = document.getElementById('team-select');
+        if (select) {
+          select.innerHTML = '<option value="">No teams available</option>';
+        }
+      }
+    }
+
+    async function loadRetrospectives(page = 1, pageSize = 10){
+      try {
+        console.log('Loading retrospectives...');
+        // Use /api/retrospectives on Vercel (serverless). Legacy /retrospectives may hang in production.
+        const r = await fetch(`/api/retrospectives?page=${page}&pageSize=${pageSize}`, { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load retrospectives');
+        const j = await r.json(); 
+        console.log('Retrospectives response:', j);
+        retrospectives = j.items||[];
+        
+        // Update pagination info
+        currentPage = j.page || 1;
+        totalPages = Math.ceil((j.total || 0) / (j.pageSize || 10));
+        totalItems = j.total || 0;
+        
+        console.log('Retrospectives loaded:', retrospectives.length);
+        renderRetrospectives();
+        updatePaginationControls();
+      } catch(e) {
+        console.error('Error loading retrospectives:', e);
+        renderRetrospectives(); // Show empty state
+      }
+    }
+
+    function updatePaginationControls() {
+      const paginationDiv = document.getElementById('pagination');
+      if (!paginationDiv) return;
+      
+      let html = `<div class="pagination-info">Showing ${((currentPage - 1) * 10) + 1}-${Math.min(currentPage * 10, totalItems)} of ${totalItems} items</div>`;
+      
+      if (totalPages > 1) {
+        html += '<div class="pagination-controls">';
+        
+        // Previous button
+        if (currentPage > 1) {
+          html += `<button class="btn-outline" onclick="loadRetrospectives(${currentPage - 1})">Previous</button>`;
+        }
+        
+        // Page numbers
+        const startPage = Math.max(1, currentPage - 2);
+        const endPage = Math.min(totalPages, currentPage + 2);
+        
+        if (startPage > 1) {
+          html += `<button class="btn-outline" onclick="loadRetrospectives(1)">1</button>`;
+          if (startPage > 2) {
+            html += '<span>...</span>';
+          }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+          const isActive = i === currentPage ? 'btn' : 'btn-outline';
+          html += `<button class="${isActive}" onclick="loadRetrospectives(${i})">${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) {
+            html += '<span>...</span>';
+          }
+          html += `<button class="btn-outline" onclick="loadRetrospectives(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+          html += `<button class="btn-outline" onclick="loadRetrospectives(${currentPage + 1})">Next</button>`;
+        }
+        
+        html += '</div>';
+      }
+      
+      paginationDiv.innerHTML = html;
+    }
+
+    function renderRetrospectives(){
+      const tbody = document.getElementById('retrospective-rows');
+      if (!tbody) return;
+      
+      tbody.innerHTML = '';
+      
+      if (retrospectives.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 2rem;">No retrospectives scheduled</td></tr>';
+        return;
+      }
+      
+      retrospectives.forEach(r => {
+        const tr = document.createElement('tr');
+        const teamName = teams.find(t => t.id === r.teamId)?.name || 'Unknown Team';
+        tr.innerHTML = `
+          <td>${teamName}</td>
+          <td>${r.date ? new Date(r.date).toLocaleString() : '—'}</td>
+          <td>${r.notes || '—'}</td>
+          <td>${r.createdBy?.name || r.createdBy?.email || '—'}</td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-ghost" title="Edit Retrospective" data-edit="${r.id}">
+                <span class="material-symbols-outlined">edit</span>
+              </button>
+              <button class="btn-ghost" title="Delete Retrospective" data-del="${r.id}">
+                <span class="material-symbols-outlined">delete</span>
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      
+      // Attach event listeners
+      tbody.querySelectorAll('button[data-edit]').forEach(btn => {
+        btn.addEventListener('click', () => openEditor(btn.getAttribute('data-edit')));
+      });
+      
+      tbody.querySelectorAll('button[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-del');
+          if (!confirm('Delete this retrospective?')) return;
+          try {
+            const r = await fetch('/api/retrospectives/'+id, { method:'DELETE', credentials: 'include' });
+            if (!r.ok) throw new Error('Failed to delete retrospective');
+            await loadRetrospectives(currentPage);
+          } catch(e) {
+            console.error('Delete error:', e);
+            alert('Failed to delete retrospective');
+          }
+        });
+      });
+    }
+
+    function openCreate(){
+      modalMode = 'create'; 
+      currentRetrospectiveId = '';
+      document.getElementById('modalTitle').textContent = 'Schedule Retrospective';
+      document.getElementById('team-select').value = '';
+      document.getElementById('retrospective-date').value = '';
+      document.getElementById('retrospective-notes').value = '';
+      document.getElementById('modal').style.display='flex';
+      loadTeams();
+    }
+    
+    async function openEditor(id){
+      modalMode = 'edit';
+      currentRetrospectiveId = id;
+      document.getElementById('modalTitle').textContent = 'Edit Retrospective';
+      document.getElementById('modal').style.display='flex';
+      
+      // Load teams first, then load retrospective data
+      await loadTeams();
+      
+      // Load the retrospective data
+      try {
+        const r = await fetch(`/api/retrospectives/${id}`, { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load retrospective');
+        const data = await r.json();
+        
+        // Wait a bit for select to be populated
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        document.getElementById('team-select').value = data.teamId || '';
+        document.getElementById('retrospective-date').value = data.date ? new Date(data.date).toISOString().slice(0, 16) : '';
+        document.getElementById('retrospective-notes').value = data.notes || '';
+      } catch (err) {
+        console.error('Failed to load retrospective:', err);
+        alert('Failed to load retrospective data');
+      }
+    }
+    
+    function closeModal(){ document.getElementById('modal').style.display='none'; }
+    
+    async function saveRetrospective(){
+      const teamId = document.getElementById('team-select').value;
+      const scheduledAt = document.getElementById('retrospective-date').value;
+      const notes = document.getElementById('retrospective-notes').value;
+      
+      if (!teamId) { alert('Please select a team'); return; }
+      if (!scheduledAt) { alert('Please select a date and time'); return; }
+      
+      const dateStr = new Date(scheduledAt).toISOString();
+      
+      if (modalMode === 'create') {
+        try {
+          const r = await fetch('/api/retrospectives', { 
+            method:'POST', 
+            headers: { 'Content-Type':'application/json' }, 
+            credentials: 'include', 
+            body: JSON.stringify({ teamId, date: dateStr, notes }) 
+          });
+          if (!r.ok) {
+            const text = await r.text();
+            throw new Error(text||'Failed to create retrospective');
+          }
+          
+          const retrospectiveResult = await r.json();
+          
+          // Register retrospective as activity for the team
+          try {
+            const activityBody = {
+              type: 'retrospective',
+              description: `Retrospective scheduled for ${new Date(dateStr).toLocaleDateString()}${notes ? ': ' + notes : ''}`,
+              metadata: {
+                retrospectiveId: retrospectiveResult.id,
+                teamId: teamId
+              }
+            };
+            
+            await fetch('/api/activities', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(activityBody)
+            });
+          } catch (activityError) {
+            console.warn('Failed to register retrospective as activity:', activityError);
+            // Don't fail the whole operation if activity registration fails
+          }
+          
+          document.getElementById('modal').style.display = 'none';
+          await loadRetrospectives();
+        } catch (error) {
+          console.error('Create error:', error);
+          alert('Failed to create retrospective: ' + error.message);
+        }
+      } else {
+        // Edit mode
+        try {
+          const r = await fetch(`/api/retrospectives/${currentRetrospectiveId}`, { 
+            method: 'PUT', 
+            headers: { 'Content-Type':'application/json' }, 
+            credentials: 'include', 
+            body: JSON.stringify({ teamId, date: dateStr, notes }) 
+          });
+          if (!r.ok) {
+            const text = await r.text();
+            throw new Error(text||'Failed to update retrospective');
+          }
+          document.getElementById('modal').style.display = 'none';
+          await loadRetrospectives();
+        } catch (error) {
+          console.error('Update error:', error);
+          alert('Failed to update retrospective: ' + error.message);
+        }
+      }
+    }
+
+    // Initialize the page
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Initialize theme and shell
+        TM.initTheme();
+        TM.initShell('team-retrospectives');
+        
+        // Load data
+        await loadTeams();
+        await loadRetrospectives();
+        
+        // Attach event listeners
+        document.getElementById('btn-new').addEventListener('click', openCreate);
+        document.getElementById('btn-close').addEventListener('click', closeModal);
+        document.getElementById('btn-cancel').addEventListener('click', closeModal);
+        document.getElementById('btn-save').addEventListener('click', saveRetrospective);
+        
+        console.log('Retrospectives page initialized successfully');
+      } catch (error) {
+        console.error('Error initializing retrospectives page:', error);
+      }
+    });
+  </script>
+  <style>
+    /* Modal and form styles */
+    #modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    
+    #modal .card {
+      max-height: 90vh;
+      overflow-y: auto;
+      margin: 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+    
+    .form-group .input,
+    .form-group .select,
+    .form-group textarea {
+      width: 100%;
+      padding: 0.5rem;
+      border: 1px solid var(--border-color, #ddd);
+      border-radius: 4px;
+      font-size: 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      box-sizing: border-box;
+    }
+    
+    .form-group textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+    
+    .form-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border-color, #eee);
+    }
+    
+    /* Pagination styles */
+    .pagination-info {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    
+    .pagination-controls {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    
+    .pagination-controls button {
+      min-width: 40px;
+    }
+    
+    .pagination-controls span {
+      color: var(--muted);
+      padding: 0 0.25rem;
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+        <h2 data-i18n="retrospectives">Retrospectives</h2>
+        <button class="btn" id="btn-new" data-i18n="create_retrospective">CREATE</button>
+      </div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th data-i18n="team">Team</th>
+            <th data-i18n="date">Date</th>
+            <th data-i18n="notes">Notes</th>
+            <th data-i18n="created_by">Created By</th>
+            <th style="width:120px;" data-i18n="actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="retrospective-rows"></tbody>
+      </table>
+      <div id="pagination" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+  </div>
+  
+  <div id="modal" class="modal" style="display:none;">
+    <div class="card" style="width:min(560px, 92vw);">
+      <header>
+        <strong id="modalTitle" data-i18n="schedule_retrospective">Schedule Retrospective</strong>
+        <button class="btn-ghost" id="btn-close"><span class="material-symbols-outlined">close</span></button>
+      </header>
+      <div class="body">
+        <div class="form-group">
+          <label for="team-select" data-i18n="team">Team</label>
+          <select id="team-select" class="select" required>
+            <option value="" data-i18n="select_team">Select a team...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="retrospective-date" data-i18n="date">Date & Time</label>
+          <input type="datetime-local" id="retrospective-date" class="input" required />
+        </div>
+        <div class="form-group">
+          <label for="retrospective-notes" data-i18n="notes">Notes</label>
+          <textarea id="retrospective-notes" class="input" rows="3" placeholder="Optional notes about the retrospective..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="btn-outline" id="btn-cancel" data-i18n="cancel">Cancel</button>
+          <button class="btn" id="btn-save" data-i18n="save">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

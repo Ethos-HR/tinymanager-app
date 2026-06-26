@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Connect Discord</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded',()=>{
+      TM.initTheme(); TM.initShell('connections');
+      const headers = { 'Content-Type': 'application/json' };
+      const fetchOptions = { headers, credentials: 'include' };
+      const botTokenEl = document.getElementById('botToken');
+      const guildIdEl = document.getElementById('guildId');
+      const btnSave = document.getElementById('btn-save');
+      const btnSync = document.getElementById('btn-sync');
+      const notice = document.getElementById('notice');
+
+      function show(kind, msg){
+        notice.className = 'notice ' + (kind==='ok'?'ok':'err');
+        notice.textContent = msg;
+        setTimeout(()=>{ notice.className='notice'; notice.textContent=''; }, 2500);
+      }
+
+      (async () => {
+        try {
+          const r = await fetch('/connections', fetchOptions);
+          const j = await r.json();
+          const dc = (j.items||[]).find(x=>x.provider==='discord');
+          const creds = (dc && dc.oauthJson) || {};
+          if (creds.botToken) botTokenEl.value = creds.botToken;
+          if (creds.guildId) guildIdEl.value = creds.guildId;
+        } catch {}
+      })();
+
+      btnSave?.addEventListener('click', async () => {
+        btnSave.disabled = true;
+        try {
+          const body = { botToken: botTokenEl.value.trim(), guildId: guildIdEl.value.trim() };
+          const r = await fetch('/integrations/discord/credentials', { method: 'POST', ...fetchOptions, body: JSON.stringify(body) });
+          const j = await r.json();
+          if (!r.ok || !j.ok) throw new Error(j.error||'Falha ao salvar');
+          show('ok', 'Credenciais salvas');
+        } catch(e){ show('err', e.message||'Erro'); }
+        finally { btnSave.disabled = false; }
+      });
+
+      btnSync?.addEventListener('click', async () => {
+        btnSync.disabled = true; const prev = btnSync.textContent; btnSync.textContent='Sincronizando…';
+        try {
+          TM.appendLog('Sync now (Discord) started...');
+          const r = await fetch('/integrations/discord/sync', { method: 'POST', ...fetchOptions });
+          const j = await r.json();
+          (j.logs||[]).forEach(l=>TM.appendLog(l));
+          if (!j.ok) TM.appendLog('Discord sync error: ' + (j.error||'unknown'));
+          else show('ok', 'Sync concluído');
+        } catch(e){ TM.appendLog('Sync error: ' + (e.message||'unknown')); show('err','Erro ao sincronizar'); }
+        finally { btnSync.disabled=false; btnSync.textContent=prev; }
+      });
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <h2>Connect Discord</h2>
+      <p class="muted">Informe o Bot Token e o Guild ID. Seu bot deve ter as intents necessárias (GUILD MEMBERS, MESSAGE CONTENT) e acesso ao servidor.</p>
+      <div class="form" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:8px;">
+        <label>Bot token<input id="botToken" class="input" placeholder="xoxb-..." /></label>
+        <label>Guild ID<input id="guildId" class="input" placeholder="123456789012345678" /></label>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <a class="btn-outline" href="/ui/connections.html">Voltar</a>
+        <button class="btn" id="btn-save">Salvar credenciais</button>
+        <button class="btn-outline" id="btn-sync">Sync now</button>
+      </div>
+      <div id="notice" class="notice" role="status" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</body>
+</html>
+

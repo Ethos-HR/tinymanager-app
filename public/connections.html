@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Connections</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <style>
+    .connections-page {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    
+    .page-header {
+      margin-bottom: 32px;
+    }
+    
+    .page-title {
+      font-size: 28px;
+      font-weight: 700;
+      margin: 0 0 12px 0;
+      color: var(--text);
+    }
+    
+    
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+    
+    .provider-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      cursor: pointer;
+    }
+    
+    .provider-card:hover {
+      border-color: var(--brand);
+    }
+    
+    .provider-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    
+    .provider-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    
+    .provider-info {
+      flex: 1;
+    }
+    
+    .provider-name {
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--text);
+      margin: 0 0 4px 0;
+    }
+    
+    .provider-category {
+      background: var(--bg);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .provider-description {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0 0 16px 0;
+    }
+    
+    .provider-features {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    
+    .feature-badge {
+      background: var(--bg);
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    
+    .provider-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    
+    .status-badge {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .status-disconnected {
+      background: var(--bg);
+      color: var(--muted);
+    }
+    
+    .btn-action {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    
+    .btn-action:hover {
+      background: var(--bg);
+      border-color: var(--muted);
+    }
+    
+    .btn-primary {
+      background: var(--brand);
+      color: white;
+      border-color: var(--brand);
+    }
+    
+    .btn-primary:hover {
+      background: var(--brand-2);
+    }
+    
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    
+    .modal.open {
+      display: flex;
+    }
+    
+    .modal-content {
+      background: var(--card);
+      border-radius: 12px;
+      width: 90%;
+      max-width: 500px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .modal-header {
+      padding: 20px 20px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+    
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 24px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 6px;
+    }
+    
+    .modal-close:hover {
+      background: var(--bg);
+      color: var(--text);
+    }
+    
+    .form-group {
+      margin-bottom: 16px;
+    }
+    
+    .form-label {
+      display: block;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    
+    .form-input, .form-select, .form-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      outline: none;
+      border-color: var(--brand);
+    }
+    
+    .form-textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+    
+    .form-actions {
+      padding: 16px 20px 20px 20px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+    
+    .btn {
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .btn:hover {
+      background: var(--bg);
+      border-color: var(--muted);
+    }
+    
+    .btn-primary {
+      background: var(--brand);
+      color: white;
+      border-color: var(--brand);
+    }
+    
+    .btn-primary:hover {
+      background: var(--brand-2);
+    }
+    
+    .btn-outline {
+      background: transparent;
+      border-color: var(--border);
+    }
+    
+    .btn-outline:hover {
+      background: var(--bg);
+    }
+    
+    .modal-feedback {
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 16px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      display: none;
+    }
+    
+    .modal-feedback.success {
+      background: rgba(34, 197, 94, 0.1);
+      color: #16a34a;
+      border: 1px solid rgba(34, 197, 94, 0.2);
+    }
+    
+    .modal-feedback.error {
+      background: rgba(239, 68, 68, 0.1);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+    
+    .modal-feedback.show {
+      display: block;
+    }
+    
+    @media (max-width: 768px) {
+      .connections-page {
+        padding: 16px;
+      }
+      
+      .provider-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      
+      .page-actions {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      
+      .search-input {
+        min-width: auto;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  
+  <div class="connections-page">
+    <div class="page-header">
+      <h1 class="page-title">Connections</h1>
+    </div>
+
+
+    <!-- Provider Grid -->
+    <div id="provider-grid" class="provider-grid">
+      <!-- Provider cards -->
+      <div class="provider-card" data-provider="discord">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">chat</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">Discord</div>
+            <div class="provider-category">Communication</div>
+          </div>
+        </div>
+        <div class="provider-description">Connect your Discord server for team communication and notifications.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Real-time messaging</span>
+          <span class="feature-badge">Voice channels</span>
+          <span class="feature-badge">Bot integration</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="slack">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">chat</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">Slack</div>
+            <div class="provider-category">Communication</div>
+          </div>
+        </div>
+        <div class="provider-description">Integrate with Slack workspaces for seamless team collaboration.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Channels</span>
+          <span class="feature-badge">Direct messages</span>
+          <span class="feature-badge">File sharing</span>
+          <span class="feature-badge">App integrations</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="github">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">code</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">GitHub</div>
+            <div class="provider-category">Development</div>
+          </div>
+        </div>
+        <div class="provider-description">Connect your GitHub repositories for code management and automation.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Repository access</span>
+          <span class="feature-badge">Issue tracking</span>
+          <span class="feature-badge">Pull requests</span>
+          <span class="feature-badge">Webhooks</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="trello">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">view_kanban</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">Trello</div>
+            <div class="provider-category">Project Management</div>
+          </div>
+        </div>
+        <div class="provider-description">Sync your Trello boards for project tracking and task management.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Board access</span>
+          <span class="feature-badge">Card management</span>
+          <span class="feature-badge">List operations</span>
+          <span class="feature-badge">Member sync</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="aws">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">cloud</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">AWS</div>
+            <div class="provider-category">Cloud</div>
+          </div>
+        </div>
+        <div class="provider-description">Connect to Amazon Web Services for cloud resource management.</div>
+        <div class="provider-features">
+          <span class="feature-badge">EC2 instances</span>
+          <span class="feature-badge">S3 buckets</span>
+          <span class="feature-badge">Lambda functions</span>
+          <span class="feature-badge">Cost tracking</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="azure">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">cloud</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">Azure</div>
+            <div class="provider-category">Cloud</div>
+          </div>
+        </div>
+        <div class="provider-description">Integrate with Microsoft Azure for cloud services and resources.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Virtual machines</span>
+          <span class="feature-badge">Storage accounts</span>
+          <span class="feature-badge">Functions</span>
+          <span class="feature-badge">Monitoring</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-card" data-provider="mongoatlas">
+        <div class="provider-header">
+          <div class="provider-icon">
+            <span class="material-symbols-outlined">storage</span>
+          </div>
+          <div class="provider-info">
+            <div class="provider-name">MongoDB Atlas</div>
+            <div class="provider-category">Database</div>
+          </div>
+        </div>
+        <div class="provider-description">Connect to MongoDB Atlas for database management and cost tracking.</div>
+        <div class="provider-features">
+          <span class="feature-badge">Database hosting</span>
+          <span class="feature-badge">Cost tracking</span>
+          <span class="feature-badge">User management</span>
+        </div>
+        <div class="provider-status">
+          <span class="status-badge status-disconnected">Disconnected</span>
+          <div class="provider-actions">
+            <button class="btn-action btn-primary">Add Connection</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Connection Modal -->
+    <div id="add-connection-modal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 class="modal-title">Add Trello Connection</h3>
+          <button class="modal-close" id="modal-close">&times;</button>
+        </div>
+        
+        <form id="add-connection-form" style="flex: 1; overflow-y: auto;">
+          <div id="modal-feedback" class="modal-feedback"></div>
+          <div style="padding: 0 20px;">
+            <div class="form-group">
+              <label class="form-label" for="connection-name">Connection Name</label>
+              <input type="text" id="connection-name" class="form-input" placeholder="My Trello Connection" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="trello-api-key">Trello API Key</label>
+              <input type="text" id="trello-api-key" class="form-input" placeholder="Enter your Trello API Key" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="trello-api-secret">Trello API Secret</label>
+              <input type="password" id="trello-api-secret" class="form-input" placeholder="Enter your Trello API Secret" required>
+            </div>
+
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="cancel-connection" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Connection</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple initialization
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('Connections page loaded');
+      
+      // Add click handlers to cards
+      document.querySelectorAll('.provider-card').forEach(card => {
+        card.addEventListener('click', function() {
+          const provider = this.dataset.provider;
+          console.log('Clicked provider:', provider);
+          openConnectionModal(provider);
+        });
+      });
+      
+      // Modal functionality
+      const modal = document.getElementById('add-connection-modal');
+      const closeBtn = document.getElementById('modal-close');
+      const cancelBtn = document.getElementById('cancel-connection');
+      
+      if (closeBtn) {
+        closeBtn.addEventListener('click', closeModal);
+      }
+      
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', closeModal);
+      }
+      
+      if (modal) {
+        modal.addEventListener('click', function(e) {
+          if (e.target === modal) {
+            closeModal();
+          }
+        });
+      }
+      
+      // Form submission
+      const form = document.getElementById('add-connection-form');
+      if (form) {
+        form.addEventListener('submit', async function(e) {
+          e.preventDefault();
+          
+          // Get user's current organization
+          let organizationId = 'default';
+          try {
+            const userResponse = await fetch('/api/me', {
+              credentials: 'include'
+            });
+            if (userResponse.ok) {
+              const userData = await userResponse.json();
+              organizationId = userData.currentOrgId || 'default';
+              console.log('Using organization ID:', organizationId);
+            }
+          } catch (error) {
+            console.log('Could not get user org, using default:', error);
+          }
+          
+          const data = {
+            provider: 'trello',
+            name: document.getElementById('connection-name').value,
+            organizationId: organizationId,
+            config: {
+              apiKey: document.getElementById('trello-api-key').value,
+              apiSecret: document.getElementById('trello-api-secret').value
+            }
+          };
+          
+          try {
+            console.log('Sending connection data:', data);
+            
+            // Check if user is authenticated first
+            const authCheck = await fetch('/api/me', {
+              credentials: 'include'
+            });
+            
+            if (!authCheck.ok) {
+              showModalFeedback('error', 'Authentication required. Please log in again.');
+              return;
+            }
+            
+            const response = await fetch('/api/connections', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              credentials: 'include',
+              body: JSON.stringify(data)
+            });
+            
+            console.log('Response status:', response.status);
+            console.log('Response headers:', response.headers);
+            
+            if (response.ok) {
+              const result = await response.json();
+              console.log('Connection created successfully:', result);
+              showModalFeedback('success', 'Trello connection created successfully!');
+              setTimeout(() => {
+                closeModal();
+              }, 2000);
+            } else {
+              const errorText = await response.text();
+              console.error('Error response:', errorText);
+              
+              let errorMessage = 'Failed to create connection';
+              try {
+                const errorJson = JSON.parse(errorText);
+                errorMessage = errorJson.message || errorJson.error || errorMessage;
+              } catch (e) {
+                errorMessage = `Server error: ${response.status} - ${errorText}`;
+              }
+              
+              showModalFeedback('error', errorMessage);
+            }
+          } catch (error) {
+            console.error('Network error creating connection:', error);
+            alert(`Network error: ${error.message}`);
+          }
+        });
+      }
+      
+    });
+    
+    // Modal functions
+    function openConnectionModal(provider) {
+      if (provider === 'mongoatlas') {
+        window.location.href = '/connect/mongoatlas.html';
+        return;
+      }
+      
+      const modal = document.getElementById('add-connection-modal');
+      if (modal) {
+        modal.classList.add('open');
+      }
+    }
+    
+    function closeModal() {
+      const modal = document.getElementById('add-connection-modal');
+      if (modal) {
+        modal.classList.remove('open');
+        document.getElementById('add-connection-form').reset();
+        hideModalFeedback();
+      }
+    }
+    
+    function showModalFeedback(type, message) {
+      const feedback = document.getElementById('modal-feedback');
+      if (feedback) {
+        feedback.className = `modal-feedback ${type} show`;
+        feedback.textContent = message;
+      }
+    }
+    
+    function hideModalFeedback() {
+      const feedback = document.getElementById('modal-feedback');
+      if (feedback) {
+        feedback.className = 'modal-feedback';
+        feedback.textContent = '';
+      }
+    }
+  </script>
+</body>
+</html>

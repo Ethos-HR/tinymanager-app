@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Raw Members</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let totalItems = 0;
+    let searchDebounce = null;
+    const PAGE_SIZE = (() => {
+      try {
+        const ps = parseInt(new URLSearchParams(window.location.search).get('pageSize') || '10', 10);
+        return Math.min(100, Math.max(1, Number.isFinite(ps) ? ps : 10));
+      } catch {
+        return 10;
+      }
+    })();
+    
+    async function load(page = 1){
+      const search = (document.getElementById('search-input') && document.getElementById('search-input').value) ? encodeURIComponent(document.getElementById('search-input').value.trim()) : '';
+      const searchQ = search ? `&search=${search}` : '';
+      const r = await fetch(`/raw-members?page=${page}&pageSize=${PAGE_SIZE}${searchQ}`, { credentials: 'include' });
+      const j = await r.json();
+      const rows = document.getElementById('rows');
+      rows.innerHTML = '';
+      
+      // Update pagination info
+      currentPage = j.page || 1;
+      totalPages = Math.ceil((j.total || 0) / (j.pageSize || 10));
+      totalItems = j.total || 0;
+      
+      (j.items||[]).forEach(u => {
+        const tr = document.createElement('tr');
+        const prov = (u.provider||'').toLowerCase();
+        let provHtml;
+        
+        if (prov === 'trello') {
+          provHtml = '<span class="provider-icon" title="Trello" data-letter="T"><span class="material-symbols-outlined">view_kanban</span></span>';
+        } else if (prov === 'github') {
+          provHtml = '<span class="provider-icon" title="GitHub" data-letter="G"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.33-.27 2.01-.27.68 0 1.37.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg></span>';
+        } else if (prov === 'discord') {
+          provHtml = '<span class="provider-icon" title="Discord" data-letter="D"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515a.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0a12.64 12.64 0 0 0-.617-1.25a.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057a19.9 19.9 0 0 0 5.993 3.03a.078.078 0 0 0 .084-.028a14.09 14.09 0 0 0 1.226-1.994a.076.076 0 0 0-.041-.106a13.107 13.107 0 0 1-1.872-.892a.077.077 0 0 1-.008-.128a10.2 10.2 0 0 0 .372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127a12.299 12.299 0 0 1-1.873.892a.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028a19.839 19.839 0 0 0 6.002-3.03a.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.956-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.955-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.946 2.418-2.157 2.418z"/></svg></span>';
+        } else if (prov === 'datadog') {
+          provHtml = '<span class="provider-icon" title="Datadog" data-letter="D" style="color: #632CA6;"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-1.5-8.5c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S8.172 12 9 12s1.5.672 1.5 1.5zm6 0c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S14.172 12 15 12s1.5.672 1.5 1.5zm-3 2.5c-1.381 0-2.5-1.119-2.5-2.5 0-.276.045-.543.126-.789C9.728 13.174 9.373 13 9 13c-1.105 0-2 .895-2 2 0 .552.224 1.05.585 1.414C7.95 16.95 8.448 17.5 9 17.5h6c.552 0 1.05-.55 1.415-1.086.361-.364.585-.862.585-1.414 0-1.105-.895-2-2-2-.373 0-.728.174-.876.211.081.246.126.513.126.789 0 1.381-1.119 2.5-2.5 2.5z"/></svg></span>';
+        } else if (prov === 'mongoatlas' || prov === 'mongodb') {
+          provHtml = '<span class="provider-icon" title="MongoDB Atlas" data-letter="M" style="color: #00ED64;"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M17.193 9.555c-1.264-5.58-4.252-7.414-4.252-7.414S9.582 3.975 8.318 9.555c-.18.788-.1 1.527.18 2.11l1.625 2.76 1.625-2.76c.28-.583.36-1.322.18-2.11zm1.139 2.83c.35.75.42 1.6.18 2.38l-1.5 2.6c-.28.58-.78 1-1.34 1.21-.18.07-.38.12-.58.14a2.97 2.97 0 0 1-2.14-.35c-.28-.15-.52-.35-.7-.58l-1.5-2.6c-.24-.78-.17-1.63.18-2.38.35-.75.95-1.33 1.68-1.65.73-.32 1.55-.35 2.3-.1.75.25 1.4.75 1.85 1.4.45.65.7 1.43.7 2.23 0 .8-.25 1.58-.7 2.23z"/><path d="M12 22s8-4.58 8-13a8 8 0 1 0-16 0c0 8.42 8 13 8 13z"/></svg></span>';
+        } else {
+          provHtml = `<span class="badge">${u.provider||'—'}</span>`;
+        }
+        
+        // Format last sync date
+        let lastSyncHtml = '—';
+        if (u.lastSyncedAt) {
+          const syncDate = new Date(u.lastSyncedAt);
+          const now = new Date();
+          const diffMs = now - syncDate;
+          const diffMins = Math.floor(diffMs / 60000);
+          const diffHours = Math.floor(diffMs / 3600000);
+          const diffDays = Math.floor(diffMs / 86400000);
+          
+          if (diffMins < 1) {
+            lastSyncHtml = 'Agora';
+          } else if (diffMins < 60) {
+            lastSyncHtml = `${diffMins}min atrás`;
+          } else if (diffHours < 24) {
+            lastSyncHtml = `${diffHours}h atrás`;
+          } else if (diffDays < 7) {
+            lastSyncHtml = `${diffDays}d atrás`;
+          } else {
+            lastSyncHtml = syncDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+          }
+        }
+        
+        tr.innerHTML = `<td>${u.name||'—'}</td><td>${u.email||'—'}</td><td>${u.role||'Member'}</td><td>${provHtml}</td><td>${lastSyncHtml}</td><td><button class="btn-ghost" title="Show activities" data-activity="${u.externalId||''}" data-provider="${u.provider||'trello'}"><span class="material-symbols-outlined">history</span></button></td>`;
+        rows.appendChild(tr);
+      });
+      rows.querySelectorAll('button[data-activity]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const memberId = btn.getAttribute('data-activity');
+          const provider = btn.getAttribute('data-provider')||'trello';
+          if (!memberId) return;
+          window.location.href = `/team/raw-member-activities.html?memberId=${encodeURIComponent(memberId)}&provider=${encodeURIComponent(provider)}`;
+        });
+      });
+      
+      // Update pagination controls
+      updatePaginationControls();
+    }
+    
+    function updatePaginationControls() {
+      const paginationDiv = document.getElementById('pagination');
+      if (!paginationDiv) return;
+      
+      let html = `<div style="color: var(--muted); font-size: 0.9em;">Showing ${((currentPage - 1) * PAGE_SIZE) + 1}-${Math.min(currentPage * PAGE_SIZE, totalItems)} of ${totalItems} items</div>`;
+      
+      if (totalPages > 1) {
+        html += '<div style="display: flex; gap: 8px; align-items: center;">';
+        
+        // Previous button
+        if (currentPage > 1) {
+          html += `<button class="btn-outline" data-page="${currentPage - 1}" style="padding: 6px 12px; font-size: 0.9em;">Previous</button>`;
+        }
+        
+        // Page numbers
+        const startPage = Math.max(1, currentPage - 2);
+        const endPage = Math.min(totalPages, currentPage + 2);
+        
+        if (startPage > 1) {
+          html += `<button class="btn-outline" data-page="1" style="padding: 6px 12px; font-size: 0.9em;">1</button>`;
+          if (startPage > 2) {
+            html += '<span style="padding: 6px;">...</span>';
+          }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+          const isActive = i === currentPage ? 'btn' : 'btn-outline';
+          html += `<button class="${isActive}" data-page="${i}" style="padding: 6px 12px; font-size: 0.9em;">${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) {
+            html += '<span style="padding: 6px;">...</span>';
+          }
+          html += `<button class="btn-outline" data-page="${totalPages}" style="padding: 6px 12px; font-size: 0.9em;">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+          html += `<button class="btn-outline" data-page="${currentPage + 1}" style="padding: 6px 12px; font-size: 0.9em;">Next</button>`;
+        }
+        
+        html += '</div>';
+      }
+      
+      paginationDiv.innerHTML = html;
+
+      // Bind click listeners (avoid relying on inline onclick which can be blocked)
+      paginationDiv.querySelectorAll('button[data-page]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pageAttr = btn.getAttribute('data-page');
+          const targetPage = Math.max(1, parseInt(pageAttr || '1', 10));
+          load(targetPage);
+        });
+      });
+    }
+    
+    function onSearchInput() {
+      if (searchDebounce) clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => { load(1); }, 300);
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      TM.initTheme();
+      TM.initShell('team-raw-members');
+      load();
+      const searchEl = document.getElementById('search-input');
+      if (searchEl) {
+        searchEl.addEventListener('input', onSearchInput);
+        searchEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); load(1); } });
+      }
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+        <h2 data-i18n="raw_members" style="margin:0;">Raw Members</h2>
+        <input type="text" id="search-input" class="input" placeholder="Search by name or email..." style="max-width:280px;" data-i18n-placeholder="search_raw_members" />
+      </div>
+      <table class="table">
+        <thead><tr><th data-i18n="name">Name</th><th data-i18n="email">Email</th><th data-i18n="role">Role</th><th data-i18n="synced_from">Synced from</th><th data-i18n="last_sync">Last Sync</th><th style="width:72px;" data-i18n="actions">Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="pagination" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+  </div>
+</body>
+</html>
+
+

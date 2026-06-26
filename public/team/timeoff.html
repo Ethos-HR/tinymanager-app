@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Time Off</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script src="/ui/assets/pagination.js"></script>
+  <script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let totalItems = 0;
+    let managedMembers = []; 
+    let timeOffs = [];
+    let modalMode = 'create'; // 'create' | 'edit'
+    let currentTimeOffId = '';
+    let statusFilter = 'all'; // 'all', 'pending', 'approved', 'rejected', 'cancelled'
+
+    async function loadManagedMembers(){
+      try {
+        const r = await fetch('/api/managed-members?pageSize=100', { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load members');
+        const j = await r.json(); 
+        managedMembers = j.items||[];
+        console.log('Loaded managed members for time off:', managedMembers.length);
+      } catch(e) {
+        console.error('Error loading members:', e);
+      }
+    }
+
+    async function loadTimeOffs(page = 1, pageSize = 20){
+      try {
+        let url = `/api/timeoff?page=${page}&pageSize=${pageSize}`;
+        if (statusFilter !== 'all') {
+          url += `&status=${statusFilter}`;
+        }
+        const r = await fetch(url, { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load time off requests');
+        const j = await r.json(); 
+        timeOffs = j.items||[];
+        
+        // Update pagination info
+        currentPage = j.page || 1;
+        totalPages = Math.ceil((j.total || 0) / (j.pageSize || 20));
+        totalItems = j.total || 0;
+        
+        renderTimeOffs();
+        updatePaginationControls();
+        updateFilterButtons();
+      } catch(e) {
+        console.error('Error loading time off requests:', e);
+        renderTimeOffs(); // Show empty state
+      }
+    }
+
+    function updatePaginationControls() {
+      const paginationDiv = document.getElementById('pagination');
+      if (!paginationDiv) return;
+      
+      let html = `<div class="pagination-info">Showing ${((currentPage - 1) * 20) + 1}-${Math.min(currentPage * 20, totalItems)} of ${totalItems} items</div>`;
+      
+      if (totalPages > 1) {
+        html += '<div class="pagination-controls">';
+        
+        // Previous button
+        if (currentPage > 1) {
+          html += `<button class="btn-outline" onclick="loadTimeOffs(${currentPage - 1})">Previous</button>`;
+        }
+        
+        // Page numbers
+        const startPage = Math.max(1, currentPage - 2);
+        const endPage = Math.min(totalPages, currentPage + 2);
+        
+        if (startPage > 1) {
+          html += `<button class="btn-outline" onclick="loadTimeOffs(1)">1</button>`;
+          if (startPage > 2) {
+            html += '<span>...</span>';
+          }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+          const isActive = i === currentPage ? 'btn' : 'btn-outline';
+          html += `<button class="${isActive}" onclick="loadTimeOffs(${i})">${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) {
+            html += '<span>...</span>';
+          }
+          html += `<button class="btn-outline" onclick="loadTimeOffs(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+          html += `<button class="btn-outline" onclick="loadTimeOffs(${currentPage + 1})">Next</button>`;
+        }
+        
+        html += '</div>';
+      }
+      
+      paginationDiv.innerHTML = html;
+    }
+
+    function renderTimeOffs(){
+      const tbody = document.getElementById('timeoff-rows');
+      if (!tbody) return;
+      
+      if (timeOffs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px;" data-i18n="no_time_off_requests">No time off requests found</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = timeOffs.map(to => {
+        const startDate = new Date(to.startDate).toLocaleDateString();
+        const endDate = new Date(to.endDate).toLocaleDateString();
+        const statusClass = {
+          'pending': 'status-pending',
+          'approved': 'status-approved',
+          'rejected': 'status-rejected',
+          'cancelled': 'status-cancelled'
+        }[to.status] || '';
+        
+        const typeLabels = {
+          'pto': 'PTO',
+          'time_off': 'Time Off',
+          'vacation': 'Vacation'
+        };
+        
+        const statusLabels = {
+          'pending': 'Pending',
+          'approved': 'Approved',
+          'rejected': 'Rejected',
+          'cancelled': 'Cancelled'
+        };
+        
+        return `
+          <tr>
+            <td>${to.member?.name || 'Unknown'}</td>
+            <td>${typeLabels[to.type] || to.type}</td>
+            <td>${startDate}</td>
+            <td>${endDate}</td>
+            <td>${to.days} ${to.days === 1 ? 'day' : 'days'}</td>
+            <td><span class="status-badge ${statusClass}">${statusLabels[to.status] || to.status}</span></td>
+            <td>
+              <button class="btn-ghost" onclick="editTimeOff('${to.id}')" title="Edit">
+                <span class="material-symbols-outlined">edit</span>
+              </button>
+              <button class="btn-ghost" onclick="deleteTimeOff('${to.id}')" title="Delete">
+                <span class="material-symbols-outlined">delete</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openCreateModal(){
+      modalMode = 'create';
+      currentTimeOffId = '';
+      document.getElementById('timeoff-modal-title').textContent = 'Create Time Off Request';
+      document.getElementById('timeoff-form').reset();
+      document.getElementById('timeoff-modal').style.display = 'flex';
+      
+      // Populate member select
+      const memberSelect = document.getElementById('timeoff-member');
+      memberSelect.innerHTML = '<option value="">Select a member...</option>';
+      managedMembers.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name || m.email || m.id;
+        memberSelect.appendChild(opt);
+      });
+    }
+
+    async function editTimeOff(id){
+      const timeOff = timeOffs.find(to => to.id === id);
+      if (!timeOff) return;
+      
+      modalMode = 'edit';
+      currentTimeOffId = id;
+      document.getElementById('timeoff-modal-title').textContent = 'Edit Time Off Request';
+      
+      // Populate form
+      document.getElementById('timeoff-member').value = timeOff.memberId;
+      document.getElementById('timeoff-type').value = timeOff.type;
+      document.getElementById('timeoff-start-date').value = new Date(timeOff.startDate).toISOString().split('T')[0];
+      document.getElementById('timeoff-end-date').value = new Date(timeOff.endDate).toISOString().split('T')[0];
+      document.getElementById('timeoff-status').value = timeOff.status;
+      document.getElementById('timeoff-notes').value = timeOff.notes || '';
+      
+      // Populate member select
+      const memberSelect = document.getElementById('timeoff-member');
+      memberSelect.innerHTML = '<option value="">Select a member...</option>';
+      managedMembers.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name || m.email || m.id;
+        opt.selected = m.id === timeOff.memberId;
+        memberSelect.appendChild(opt);
+      });
+      
+      document.getElementById('timeoff-modal').style.display = 'flex';
+    }
+
+    function closeModal(){
+      document.getElementById('timeoff-modal').style.display = 'none';
+    }
+
+    async function saveTimeOff(){
+      const memberId = document.getElementById('timeoff-member').value;
+      const type = document.getElementById('timeoff-type').value;
+      const startDate = document.getElementById('timeoff-start-date').value;
+      const endDate = document.getElementById('timeoff-end-date').value;
+      const status = document.getElementById('timeoff-status').value;
+      const notes = document.getElementById('timeoff-notes').value;
+      
+      if (!memberId || !type || !startDate || !endDate) {
+        alert('Please fill in all required fields');
+        return;
+      }
+      
+      if (new Date(endDate) < new Date(startDate)) {
+        alert('End date must be after start date');
+        return;
+      }
+      
+      try {
+        const startDateTime = new Date(startDate + 'T00:00:00').toISOString();
+        const endDateTime = new Date(endDate + 'T23:59:59').toISOString();
+        
+        if (modalMode === 'create') {
+          const r = await fetch('/api/timeoff', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              memberId,
+              type,
+              startDate: startDateTime,
+              endDate: endDateTime,
+              notes: notes || undefined
+            })
+          });
+          
+          if (!r.ok) {
+            const error = await r.json();
+            throw new Error(error.error || 'Failed to create time off request');
+          }
+        } else {
+          const updateData = {
+            type,
+            startDate: startDateTime,
+            endDate: endDateTime,
+            notes: notes || undefined
+          };
+          
+          if (status !== 'pending') {
+            updateData.status = status;
+          }
+          
+          const r = await fetch(`/api/timeoff?id=${encodeURIComponent(currentTimeOffId)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(updateData)
+          });
+          
+          if (!r.ok) {
+            const error = await r.json();
+            throw new Error(error.error || 'Failed to update time off request');
+          }
+        }
+        
+        closeModal();
+        await loadTimeOffs(currentPage);
+      } catch(e) {
+        alert('Error: ' + e.message);
+        console.error('Error saving time off:', e);
+      }
+    }
+
+    async function deleteTimeOff(id){
+      if (!confirm('Are you sure you want to delete this time off request?')) return;
+      
+      try {
+        const r = await fetch(`/api/timeoff?id=${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'include'
+        });
+        
+        if (!r.ok) {
+          const error = await r.json();
+          throw new Error(error.error || 'Failed to delete time off request');
+        }
+        
+        await loadTimeOffs(currentPage);
+      } catch(e) {
+        alert('Error: ' + e.message);
+        console.error('Error deleting time off:', e);
+      }
+    }
+
+    function filterByStatus(status){
+      statusFilter = status;
+      currentPage = 1;
+      
+      // Update active button
+      document.querySelectorAll('#filter-buttons .filter-btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+      
+      loadTimeOffs(1);
+    }
+    
+    function updateFilterButtons(){
+      const buttons = document.querySelectorAll('#filter-buttons .filter-btn');
+      buttons.forEach((btn, index) => {
+        const statuses = ['all', 'pending', 'approved', 'rejected', 'cancelled'];
+        if (statuses[index] === statusFilter) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      // Initialize theme and shell
+      if (window.TM) {
+        TM.initTheme();
+        TM.initShell('team-timeoff');
+      }
+      
+      await loadManagedMembers();
+      await loadTimeOffs();
+      updateFilterButtons();
+      
+      // Close modal on outside click
+      document.getElementById('timeoff-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'timeoff-modal') {
+          closeModal();
+        }
+      });
+    });
+  </script>
+  <style>
+    .status-badge {
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-block;
+    }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-approved { background: #d1fae5; color: #065f46; }
+    .status-rejected { background: #fee2e2; color: #991b1b; }
+    .status-cancelled { background: #e5e7eb; color: #374151; }
+    
+    .filter-buttons {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    
+    .filter-btn {
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .filter-btn:hover {
+      background: var(--bg);
+    }
+    
+    .filter-btn.active {
+      background: var(--brand);
+      color: white;
+      border-color: var(--brand);
+    }
+    
+    #timeoff-modal.modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    
+    
+    #timeoff-modal .modal-content {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 24px;
+      max-width: 500px;
+      width: 100%;
+      max-height: min(90vh, 85vh);
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+    
+    #timeoff-modal .modal-content .form-group input,
+    #timeoff-modal .modal-content .form-group select,
+    #timeoff-modal .modal-content .form-group textarea {
+      box-sizing: border-box;
+    }
+    
+    .form-group {
+      margin-bottom: 16px;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    
+    .form-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+      <h1 data-i18n="time_off">Time Off</h1>
+      <button class="btn" onclick="openCreateModal()" data-i18n="new_time_off_request">New Time Off Request</button>
+    </div>
+    
+    <div class="filter-buttons" id="filter-buttons">
+      <button class="filter-btn" onclick="filterByStatus('all')" data-i18n="all">All</button>
+      <button class="filter-btn" onclick="filterByStatus('pending')" data-i18n="pending">Pending</button>
+      <button class="filter-btn" onclick="filterByStatus('approved')" data-i18n="approved">Approved</button>
+      <button class="filter-btn" onclick="filterByStatus('rejected')" data-i18n="rejected">Rejected</button>
+      <button class="filter-btn" onclick="filterByStatus('cancelled')" data-i18n="cancelled">Cancelled</button>
+    </div>
+    
+    <div class="card">
+      <table style="width: 100%;">
+        <thead>
+          <tr>
+            <th data-i18n="member">Member</th>
+            <th data-i18n="type">Type</th>
+            <th data-i18n="start_date">Start Date</th>
+            <th data-i18n="end_date">End Date</th>
+            <th data-i18n="days">Days</th>
+            <th data-i18n="status">Status</th>
+            <th data-i18n="actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="timeoff-rows">
+          <tr><td colspan="7" style="text-align:center;padding:40px;">Loading...</td></tr>
+        </tbody>
+      </table>
+      
+      <div id="pagination" style="margin-top: 20px;"></div>
+    </div>
+  </div>
+  
+  <!-- Modal -->
+  <div id="timeoff-modal" class="modal">
+    <div class="modal-content">
+      <h2 id="timeoff-modal-title" data-i18n="create_time_off_request">Create Time Off Request</h2>
+      <form id="timeoff-form" onsubmit="event.preventDefault(); saveTimeOff();">
+        <div class="form-group">
+          <label data-i18n="member">Member *</label>
+          <select id="timeoff-member" required>
+            <option value="">Select a member...</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label data-i18n="type">Type *</label>
+          <select id="timeoff-type" required>
+            <option value="">Select type...</option>
+            <option value="pto" data-i18n="pto">PTO</option>
+            <option value="time_off" data-i18n="time_off">Time Off</option>
+            <option value="vacation" data-i18n="vacation">Vacation</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label data-i18n="start_date">Start Date *</label>
+          <input type="date" id="timeoff-start-date" required />
+        </div>
+        
+        <div class="form-group">
+          <label data-i18n="end_date">End Date *</label>
+          <input type="date" id="timeoff-end-date" required />
+        </div>
+        
+        <div class="form-group" id="status-group" style="display: none;">
+          <label data-i18n="status">Status</label>
+          <select id="timeoff-status">
+            <option value="pending" data-i18n="pending">Pending</option>
+            <option value="approved" data-i18n="approved">Approved</option>
+            <option value="rejected" data-i18n="rejected">Rejected</option>
+            <option value="cancelled" data-i18n="cancelled">Cancelled</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label data-i18n="notes">Notes</label>
+          <textarea id="timeoff-notes" rows="3"></textarea>
+        </div>
+        
+        <div class="form-actions">
+          <button type="button" class="btn-outline" onclick="closeModal()" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn" data-i18n="save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <script>
+    // Show status field in edit mode
+    document.addEventListener('DOMContentLoaded', () => {
+      const originalEditTimeOff = window.editTimeOff;
+      window.editTimeOff = function(id) {
+        originalEditTimeOff(id);
+        document.getElementById('status-group').style.display = 'block';
+      };
+      
+      const originalOpenCreateModal = window.openCreateModal;
+      window.openCreateModal = function() {
+        originalOpenCreateModal();
+        document.getElementById('status-group').style.display = 'none';
+      };
+    });
+  </script>
+</body>
+</html>

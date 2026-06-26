@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • 1:1 Meetings</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script src="/ui/assets/pagination.js"></script>
+  <script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let totalItems = 0;
+    let managedMembers = []; 
+    let oneOnOnes = [];
+    let modalMode = 'create'; // 'create' | 'edit'
+    let currentOneOnOneId = '';
+
+    async function loadManagedMembers(){
+      try {
+        const r = await fetch('/api/managed-members?pageSize=100', { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load members');
+        const j = await r.json(); 
+        managedMembers = j.items||[];
+        console.log('Loaded managed members for 1:1s:', managedMembers.length);
+      } catch(e) {
+        console.error('Error loading members:', e);
+      }
+    }
+
+    async function loadOneOnOnes(page = 1, pageSize = 10){
+      try {
+        const r = await fetch(`/api/oneonones?page=${page}&pageSize=${pageSize}`, { credentials: 'include' });
+        if (!r.ok) throw new Error('Failed to load 1:1s');
+        const j = await r.json(); 
+        oneOnOnes = j.items||[];
+        
+        // Update pagination info
+        currentPage = j.page || 1;
+        totalPages = Math.ceil((j.total || 0) / (j.pageSize || 10));
+        totalItems = j.total || 0;
+        
+        renderOneOnOnes();
+        updatePaginationControls();
+      } catch(e) {
+        console.error('Error loading 1:1s:', e);
+        renderOneOnOnes(); // Show empty state
+      }
+    }
+
+    function updatePaginationControls() {
+      const paginationDiv = document.getElementById('pagination');
+      if (!paginationDiv) return;
+      
+      let html = `<div class="pagination-info">Showing ${((currentPage - 1) * 10) + 1}-${Math.min(currentPage * 10, totalItems)} of ${totalItems} items</div>`;
+      
+      if (totalPages > 1) {
+        html += '<div class="pagination-controls">';
+        
+        // Previous button
+        if (currentPage > 1) {
+          html += `<button class="btn-outline" onclick="loadOneOnOnes(${currentPage - 1})">Previous</button>`;
+        }
+        
+        // Page numbers
+        const startPage = Math.max(1, currentPage - 2);
+        const endPage = Math.min(totalPages, currentPage + 2);
+        
+        if (startPage > 1) {
+          html += `<button class="btn-outline" onclick="loadOneOnOnes(1)">1</button>`;
+          if (startPage > 2) {
+            html += '<span>...</span>';
+          }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+          const isActive = i === currentPage ? 'btn' : 'btn-outline';
+          html += `<button class="${isActive}" onclick="loadOneOnOnes(${i})">${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) {
+            html += '<span>...</span>';
+          }
+          html += `<button class="btn-outline" onclick="loadOneOnOnes(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+          html += `<button class="btn-outline" onclick="loadOneOnOnes(${currentPage + 1})">Next</button>`;
+        }
+        
+        html += '</div>';
+      }
+      
+      paginationDiv.innerHTML = html;
+    }
+
+    function renderOneOnOnes(){
+      const tbody = document.getElementById('oneonone-rows');
+      if (!tbody) return;
+      
+      tbody.innerHTML = '';
+      
+      if (oneOnOnes.length === 0) {
+        const noMeetingsText = typeof t === 'function' ? t('no_one_on_ones_scheduled') : 'No 1:1 meetings scheduled';
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 2rem;">${noMeetingsText}</td></tr>`;
+        return;
+      }
+      
+      const editTitle = typeof t === 'function' ? t('edit_one_on_one') : 'Edit 1:1';
+      const deleteTitle = typeof t === 'function' ? t('delete') : 'Delete';
+      const confirmDelete = typeof t === 'function' ? t('confirm_delete_one_on_one') : 'Delete this 1:1 meeting?';
+      
+      oneOnOnes.forEach(o => {
+        const tr = document.createElement('tr');
+        const memberName = (o.member && (o.member.name || o.member.email)) || (o.memberId ? String(o.memberId).slice(0, 8) + '…' : '—');
+        const creatorName = (o.createdBy && (o.createdBy.name || o.createdBy.email)) || (o.createdById ? String(o.createdById).slice(0, 8) + '…' : '—');
+        const dateStr = new Date(o.date).toLocaleString('en-US', { 
+          year: 'numeric', 
+          month: 'short', 
+          day: 'numeric', 
+          hour: '2-digit', 
+          minute: '2-digit' 
+        });
+        
+        tr.innerHTML = `
+          <td>${memberName}</td>
+          <td>${dateStr}</td>
+          <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${o.notes || '—'}</td>
+          <td style="color: var(--muted); font-size: 0.875rem;">${creatorName}</td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-ghost" title="${editTitle}" data-edit="${o.id}">
+                <span class="material-symbols-outlined">edit</span>
+              </button>
+              <button class="btn-ghost" title="${deleteTitle}" data-del="${o.id}">
+                <span class="material-symbols-outlined">delete</span>
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      
+      // Attach event listeners
+      tbody.querySelectorAll('button[data-edit]').forEach(btn => {
+        btn.addEventListener('click', () => openEditor(btn.getAttribute('data-edit')));
+      });
+      
+      tbody.querySelectorAll('button[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-del');
+          if (!confirm(confirmDelete)) return;
+          try {
+            const r = await fetch('/api/oneonones/'+id, { method:'DELETE', credentials: 'include' });
+            if (!r.ok) throw new Error('Failed to delete 1:1');
+            await loadOneOnOnes(currentPage);
+          } catch(e) {
+            alert(String(e.message||e));
+          }
+        });
+      });
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal');
+      modal.style.setProperty('display', 'none', 'important');
+      // Re-enable member select for next use
+      document.getElementById('member-select').disabled = false;
+    }
+
+    function populateMemberSelect() {
+      const select = document.getElementById('member-select');
+      // Clear existing options except the first one
+      while (select.options.length > 1) {
+        select.remove(1);
+      }
+      // Add members
+      managedMembers.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name || m.email;
+        select.appendChild(opt);
+      });
+    }
+
+    window.openCreate = function(){
+      try {
+        modalMode = 'create'; 
+        currentOneOnOneId = '';
+        
+        // Populate member select
+        populateMemberSelect();
+        
+        // Use t() function if available, otherwise use fallback text
+        const titleText = typeof t === 'function' ? t('schedule_one_on_one') : 'Schedule 1:1';
+        document.getElementById('modalTitle').textContent = titleText;
+        document.getElementById('member-select').value = '';
+        document.getElementById('member-select').disabled = false;
+        document.getElementById('oneonone-date').value = '';
+        document.getElementById('oneonone-notes').value = '';
+        const err = document.getElementById('formError');
+        err.textContent = ''; 
+        err.style.display = 'none';
+        
+        const modal = document.getElementById('modal');
+        if (modal) {
+          modal.style.setProperty('display', 'flex', 'important');
+          modal.style.setProperty('visibility', 'visible', 'important');
+          modal.style.setProperty('opacity', '1', 'important');
+        }
+      } catch (error) {
+        console.error('Error in openCreate:', error);
+      }
+    }
+
+    window.openEditor = function(id){
+      try {
+        modalMode = 'edit'; 
+        currentOneOnOneId = id;
+        const oneOnOne = oneOnOnes.find(o => o.id===id);
+        if (!oneOnOne) return;
+        
+        // Populate member select first
+        populateMemberSelect();
+        
+        // Use t() function if available, otherwise use fallback text
+        const titleText = typeof t === 'function' ? t('edit_one_on_one') : 'Edit 1:1';
+        document.getElementById('modalTitle').textContent = titleText;
+        
+        // Set member value directly after populating
+        const memberSelect = document.getElementById('member-select');
+        
+        // Check if the member exists in the select, if not add it
+        const memberExists = Array.from(memberSelect.options).some(opt => opt.value === oneOnOne.memberId);
+        if (!memberExists && oneOnOne.member) {
+          const opt = document.createElement('option');
+          opt.value = oneOnOne.memberId;
+          opt.textContent = oneOnOne.member.name || oneOnOne.member.email || oneOnOne.memberId;
+          memberSelect.appendChild(opt);
+        }
+        
+        memberSelect.value = oneOnOne.memberId;
+        memberSelect.disabled = true; // Can't change member
+        
+        // Format date for datetime-local input
+        const date = new Date(oneOnOne.date);
+        const dateStr = date.toISOString().slice(0, 16);
+        document.getElementById('oneonone-date').value = dateStr;
+        document.getElementById('oneonone-notes').value = oneOnOne.notes || '';
+        
+        const err = document.getElementById('formError');
+        err.textContent = '';
+        err.style.display = 'none';
+        const modal = document.getElementById('modal');
+        modal.style.setProperty('display', 'flex', 'important');
+        modal.style.setProperty('visibility', 'visible', 'important');
+        modal.style.setProperty('opacity', '1', 'important');
+      } catch (error) {
+        console.error('Error in openEditor:', error);
+      }
+    }
+
+    async function saveOneOnOne(){
+      const saveBtn = document.getElementById('saveBtn');
+      const err = document.getElementById('formError');
+      if (!saveBtn || !err) {
+        console.error('Required elements not found');
+        return;
+      }
+      err.textContent=''; 
+      err.style.display='none';
+      saveBtn.disabled = true;
+
+      const memberId = document.getElementById('member-select').value;
+      const dateStr = document.getElementById('oneonone-date').value;
+      const notes = document.getElementById('oneonone-notes').value;
+
+      if (!memberId || !dateStr) {
+        const errorText = typeof t === 'function' ? t('member_and_date_required') : 'Member and date are required.';
+        err.textContent = errorText;
+        err.style.display = 'block';
+        saveBtn.disabled = false;
+        return;
+      }
+
+      try {
+        if (modalMode === 'create') {
+          const body = {
+            memberId,
+            date: new Date(dateStr).toISOString(),
+            notes: notes || null
+          };
+          const r = await fetch('/api/oneonones', { 
+            method:'POST', 
+            headers:{ 'Content-Type':'application/json' }, 
+            credentials: 'include',
+            body: JSON.stringify(body) 
+          });
+          if (!r.ok) {
+            const text = await r.text();
+            throw new Error(text||'Failed to create 1:1');
+          }
+          
+          const oneOnOneResult = await r.json();
+          
+          // Register 1:1 as activity for the managed member
+          try {
+            const activityBody = {
+              type: 'one_on_one',
+              description: `1:1 meeting scheduled for ${new Date(dateStr).toLocaleDateString()}${notes ? ': ' + notes : ''}`,
+              metadata: {
+                oneOnOneId: oneOnOneResult.id,
+                scheduledDate: new Date(dateStr).toISOString(),
+                notes: notes || null
+              }
+            };
+            
+            await fetch(`/api/managed-members/${memberId}/actions`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(activityBody)
+            });
+          } catch (activityError) {
+            console.warn('Failed to register 1:1 as activity:', activityError);
+            // Don't fail the whole operation if activity registration fails
+          }
+          
+          closeModal();
+          await loadOneOnOnes(currentPage);
+        } else {
+          const body = {
+            date: new Date(dateStr).toISOString(),
+            notes: notes || null
+          };
+          const r = await fetch('/api/oneonones/'+currentOneOnOneId, { 
+            method: 'PUT', 
+            headers:{ 'Content-Type':'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(body) 
+          });
+          if (!r.ok) {
+            const text = await r.text();
+            throw new Error(text||'Failed to update 1:1');
+          }
+          closeModal();
+          await loadOneOnOnes(currentPage);
+        }
+      } catch(e){ 
+        err.textContent = String(e.message||e); 
+        err.style.display = 'block';
+      } finally {
+        saveBtn.disabled = false;
+      }
+    }
+
+
+    window.addEventListener('DOMContentLoaded', async ()=>{ 
+      TM.initTheme(); 
+      TM.initShell('team-1on1s'); 
+      await loadManagedMembers(); 
+      await loadOneOnOnes();
+      
+      // Add event listener for create button
+      const createBtn = document.getElementById('createBtn');
+      if (createBtn) {
+        createBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          window.openCreate();
+        });
+      }
+    });
+  </script>
+  <style>
+    .modal .card { 
+      width: min(560px, 92vw); 
+      max-height: 90vh; 
+      overflow-y: auto;
+    }
+    
+    .form-group { 
+      margin-bottom: 1.5rem; 
+    }
+    
+    .form-group label { 
+      display: block; 
+      margin-bottom: 0.5rem; 
+      font-weight: 500; 
+      color: var(--text);
+      font-size: 0.875rem;
+    }
+    
+    .form-group input, 
+    .form-group select, 
+    .form-group textarea { 
+      width: 100%; 
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    
+    .form-group textarea { 
+      min-height: 80px; 
+      resize: vertical; 
+      line-height: 1.5;
+    }
+    
+    .form-error { 
+      background: rgba(255,91,107,.10);
+      border: 1px solid rgba(255,91,107,.35);
+      color: #ffb3bb;
+      padding: 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.875rem;
+      display: none;
+    }
+    
+    .form-actions { 
+      display: flex; 
+      gap: 0.75rem; 
+      justify-content: flex-end; 
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+    
+    .modal .card .body {
+      padding: 1.5rem;
+    }
+    
+    .modal {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    
+    /* Pagination styles */
+    .pagination-info {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    
+    .pagination-controls {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    
+    .pagination-controls button {
+      min-width: 40px;
+    }
+    
+    .pagination-controls span {
+      color: var(--muted);
+      padding: 0 0.25rem;
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+        <h2 data-i18n="one_on_ones">1:1 Meetings</h2>
+        <button class="btn" id="createBtn" data-i18n="create_one_on_one">CREATE</button>
+      </div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th data-i18n="member">Member</th>
+            <th data-i18n="date">Date</th>
+            <th data-i18n="notes">Notes</th>
+            <th data-i18n="created_by">Created By</th>
+            <th style="width:120px;" data-i18n="actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="oneonone-rows"></tbody>
+      </table>
+      <div id="pagination" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal" style="display:none;">
+    <div class="card">
+      <header>
+        <div id="modalTitle" data-i18n="schedule_one_on_one">Schedule 1:1</div>
+      </header>
+      <div class="body">
+        <div class="form-group">
+          <label for="member-select" data-i18n="member">Member</label>
+          <select id="member-select" class="select">
+            <option value="" data-i18n="select_member">Select a member...</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label for="oneonone-date" data-i18n="date_time">Date & Time</label>
+          <input id="oneonone-date" type="datetime-local" class="input" />
+        </div>
+        
+        <div class="form-group">
+          <label for="oneonone-notes" data-i18n="notes_optional">Notes (optional)</label>
+          <textarea id="oneonone-notes" class="input" placeholder="Meeting agenda, topics to discuss..." data-i18n-placeholder="meeting_agenda_placeholder"></textarea>
+        </div>
+        
+        <div id="formError" class="form-error"></div>
+        
+        <div class="form-actions">
+          <button class="btn-outline" onclick="closeModal()" data-i18n="cancel">Cancel</button>
+          <button class="btn" id="saveBtn" onclick="saveOneOnOne()" data-i18n="save">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+

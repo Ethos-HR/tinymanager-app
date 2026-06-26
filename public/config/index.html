@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Configurations</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>
+    async function onLoad(){
+      TM.initTheme(); TM.initShell('config');
+      const s = await (await fetch('/settings')).json();
+      document.getElementById('debug').checked = !!s.debug;
+    }
+    async function save(){
+      const debug = document.getElementById('debug').checked;
+      await fetch('/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ debug }) });
+    }
+    window.addEventListener('DOMContentLoaded', onLoad);
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <h2>Configurations</h2>
+      <label style="display:flex; align-items:center; gap:10px;">
+        <input type="checkbox" id="debug" onchange="save()" />
+        <span>Enable debug mode (detailed logs)</span>
+      </label>
+    </div>
+  </div>
+</body>
+</html>
+
+
+
+
+

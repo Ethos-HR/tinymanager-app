@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Dashboard</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let CHART_MEMBER = null;
+    let CHART_TEAM = null;
+    async function loadMemberChart(managedMemberId){
+      if (!managedMemberId) return;
+      const r = await fetch(`/api/managed-members/${encodeURIComponent(managedMemberId)}/actions?page=1&pageSize=1000`, { credentials: 'include' });
+      const j = await r.json();
+      const items = j.items||[];
+      const byDay = {};
+      const now = new Date();
+      for (let i=6;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); byDay[d.toISOString().slice(0,10)] = 0; }
+      items.forEach(a => { const d=(a.createdAt||'').slice(0,10); if (d in byDay) byDay[d] = (byDay[d]||0)+1; });
+      const labels = Object.keys(byDay);
+      const data = labels.map(k=>byDay[k]);
+      const sum = data.reduce((a,b)=>a+b,0);
+      const emptyEl = document.getElementById('chart-member-empty');
+      const canvas = document.getElementById('chart-dashboard-member');
+      if (CHART_MEMBER) { try { CHART_MEMBER.destroy(); } catch(e) {} CHART_MEMBER = null; }
+      if (sum === 0) { if (emptyEl) emptyEl.style.display='block'; if (canvas) canvas.style.display='none'; }
+      else {
+        if (emptyEl) emptyEl.style.display='none'; if (canvas) canvas.style.display='block';
+        CHART_MEMBER = new Chart(canvas, { type:'line', data:{ labels: labels, datasets:[{ label:'Activities (7d)', data: data, borderColor:'#7dd3fc', backgroundColor:'transparent' }]}, options:{ plugins:{ legend:{ display:true } }, scales:{ y:{ beginAtZero:true } } } });
+      }
+    }
+
+    async function loadTeamChart(teamId){
+      if (!teamId) return;
+      const r = await fetch(`/team/actions?teamId=${encodeURIComponent(teamId)}&page=1&pageSize=1000`, { credentials: 'include' });
+      const j = await r.json();
+      const items = j.items||[];
+      const byDay = {};
+      const now = new Date();
+      for (let i=6;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); byDay[d.toISOString().slice(0,10)] = 0; }
+      items.forEach(a => { 
+        const dateField = a.metadata?.date || a.createdAt || '';
+        const d = dateField.slice(0,10); 
+        if (d in byDay) byDay[d] = (byDay[d]||0)+1; 
+      });
+      const labels = Object.keys(byDay);
+      const data = labels.map(k=>byDay[k]);
+      const sum = data.reduce((a,b)=>a+b,0);
+      const emptyEl = document.getElementById('chart-team-empty');
+      const canvas = document.getElementById('chart-dashboard-team');
+      if (CHART_TEAM) { try { CHART_TEAM.destroy(); } catch(e) {} CHART_TEAM = null; }
+      if (sum === 0) { if (emptyEl) emptyEl.style.display='block'; if (canvas) canvas.style.display='none'; }
+      else {
+        if (emptyEl) emptyEl.style.display='none'; if (canvas) canvas.style.display='block';
+        CHART_TEAM = new Chart(canvas, { type:'line', data:{ labels: labels, datasets:[{ label:'Activities (7d)', data: data, borderColor:'#7dd3fc', backgroundColor:'transparent' }]}, options:{ plugins:{ legend:{ display:true } }, scales:{ y:{ beginAtZero:true } } } });
+      }
+    }
+
+    async function loadNewRawUsersWidget() {
+      try {
+        const r = await fetch('/raw-members?stats=1&lastDays=7', { credentials: 'include' });
+        const j = await r.json();
+        const el = document.getElementById('new-raw-users-widget');
+        if (!el) return;
+        const count = j.newCount ?? 0;
+        el.innerHTML = `
+          <a href="/team/raw-members.html" class="card" style="display:block; text-decoration:none; color:inherit;">
+            <strong data-i18n="dashboard.new_raw_users">New raw users (7d)</strong>
+            <div style="font-size:1.5rem; font-weight:600; margin-top:6px;">${count}</div>
+            <div class="muted" style="font-size:0.875rem; margin-top:4px;" data-i18n="dashboard.view_raw_members">View in Raw Members</div>
+          </a>
+        `;
+      } catch (e) {
+        const el = document.getElementById('new-raw-users-widget');
+        if (el) el.innerHTML = '<div class="card muted" data-i18n="dashboard.new_raw_users">New raw users (7d)</div>';
+      }
+    }
+
+    async function loadTopWeekly(){
+      try {
+        const r1 = await fetch('/stats/top/member/weekly', { credentials: 'include' });
+        const j1 = await r1.json();
+        const el1 = document.getElementById('top-member-weekly');
+        if (el1) {
+          el1.innerHTML = '';
+          const items = (j1 && j1.items) || [];
+          if (!items.length) el1.innerHTML = '<li class="muted">—</li>';
+          items.forEach((it)=>{
+            const li = document.createElement('li');
+            li.innerHTML = `<button class="btn-link" data-kind="member" data-id="${it.memberId}">${it.name} • ${it.count}</button>`;
+            el1.appendChild(li);
+          });
+        }
+      } catch(e){ const el1 = document.getElementById('top-member-weekly'); if (el1) el1.innerHTML = '<li class="muted">—</li>'; }
+      try {
+        const r2 = await fetch('/stats/top/team/weekly', { credentials: 'include' });
+        const j2 = await r2.json();
+        const el2 = document.getElementById('top-team-weekly');
+        if (el2) {
+          el2.innerHTML = '';
+          const items = (j2 && j2.items) || [];
+          if (!items.length) el2.innerHTML = '<li class="muted">—</li>';
+          items.forEach((it)=>{
+            const li = document.createElement('li');
+            li.innerHTML = `<button class="btn-link" data-kind="team" data-id="${it.teamId}">${it.name} • ${it.count}</button>`;
+            el2.appendChild(li);
+          });
+        }
+      } catch(e){ const el2 = document.getElementById('top-team-weekly'); if (el2) el2.innerHTML = '<li class="muted">—</li>'; }
+
+      // Click-to-filter: bind after rendering
+      try {
+        const el1 = document.getElementById('top-member-weekly');
+        if (el1) {
+          el1.querySelectorAll('button[data-kind="member"]').forEach((btn)=>{
+            btn.addEventListener('click', async ()=>{
+              const id = btn.getAttribute('data-id')||'';
+              const selM = document.getElementById('sel-typical-member');
+              const selT = document.getElementById('sel-typical-team');
+              if (selM) selM.value = id;
+              if (selT) selT.value = '';
+              await refreshTypical();
+            });
+          });
+        }
+        const el2 = document.getElementById('top-team-weekly');
+        if (el2) {
+          el2.querySelectorAll('button[data-kind="team"]').forEach((btn)=>{
+            btn.addEventListener('click', async ()=>{
+              const id = btn.getAttribute('data-id')||'';
+              const selM = document.getElementById('sel-typical-member');
+              const selT = document.getElementById('sel-typical-team');
+              if (selT) selT.value = id;
+              if (selM) selM.value = '';
+              await refreshTypical();
+            });
+          });
+        }
+      } catch {}
+    }
+
+    async function checkOrgContext() {
+      try {
+        // Se estamos finalizando OAuth do Trello, não redirecionar ainda.
+        // O handler global em /assets/app.js vai salvar o token e redirecionar.
+        try {
+          const hash = (window.location.hash || '').replace(/^#/, '');
+          if (hash && new URLSearchParams(hash).get('token')) return;
+          if (sessionStorage.getItem('tm_trello_token_pending')) return;
+        } catch {}
+
+        const response = await fetch('/api/orgs', { credentials: 'include' });
+        if (response.status === 401) {
+          window.location.href = '/login.html';
+          return;
+        }
+        const data = await response.json();
+        
+        if (!data.items || data.items.length === 0) {
+          // No organizations, redirect to login
+          window.location.href = '/login.html';
+          return;
+        }
+        
+        // Check if user has a current organization
+        const currentOrg = data.items.find(org => org.isCurrent);
+        if (!currentOrg) {
+          // No current org selected, redirect to login
+          window.location.href = '/login.html';
+          return;
+        }
+      } catch (error) {
+        console.error('Error checking org context:', error);
+        // On error, redirect to login
+        window.location.href = '/login.html';
+      }
+    }
+
+    async function refreshTypical(){
+      try {
+        const selMember = document.getElementById('sel-typical-member');
+        const selTeam = document.getElementById('sel-typical-team');
+        const memberVal = selMember && selMember.value ? String(selMember.value) : '';
+        const teamVal = selTeam && selTeam.value ? String(selTeam.value) : '';
+        const memberQ = memberVal ? `&memberId=${encodeURIComponent(memberVal)}` : '';
+        const teamQ = (!memberVal && teamVal) ? `&teamId=${encodeURIComponent(teamVal)}` : '';
+        const r = await fetch(`/stats/actions/hourly?lastDays=7${memberQ}${teamQ}`, { credentials: 'include' });
+        const j = await r.json();
+        const items = j.items||[];
+        const labels = items.map((x)=> String(x.hour).padStart(2,'0')+':00');
+        const data = items.map((x)=> x.count||0);
+        const canvas = document.getElementById('chart-typical-day');
+        if (canvas) {
+          if (window.TYPICAL_DAY_CHART) { try { window.TYPICAL_DAY_CHART.destroy(); } catch(e){} }
+          window.TYPICAL_DAY_CHART = new Chart(canvas, { type:'bar', data:{ labels, datasets:[{ label:'Busiest hours (7d)', data, backgroundColor:'#60a5fa' }]}, options:{ plugins:{ legend:{ display:true } }, scales:{ x:{ grid:{ display:false } }, y:{ beginAtZero:true } } } });
+        }
+      } catch {}
+    }
+
+    // Sync All functionality
+    function showSyncResultPopup(result) {
+      const popup = document.createElement('div');
+      popup.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: white;
+        border: 2px solid ${result.ok ? '#10b981' : '#ef4444'};
+        border-radius: 8px;
+        padding: 16px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        z-index: 10000;
+        max-width: 400px;
+        max-height: 80vh;
+        overflow-y: auto;
+      `;
+      
+      const title = document.createElement('div');
+      title.style.cssText = 'font-weight: 600; font-size: 16px; margin-bottom: 12px; color: ' + (result.ok ? '#10b981' : '#ef4444');
+      title.textContent = result.ok ? '✅ Sync All Completed' : '❌ Sync All Failed';
+      popup.appendChild(title);
+      
+      const summary = document.createElement('div');
+      summary.style.cssText = 'margin-bottom: 12px; font-size: 14px;';
+      summary.innerHTML = `
+        <div>Total: ${result.totalConnections} connections</div>
+        <div style="color: #10b981;">Synced: ${result.synced}</div>
+        <div style="color: #ef4444;">Failed: ${result.failed}</div>
+      `;
+      popup.appendChild(summary);
+      
+      if (result.results && result.results.length > 0) {
+        const resultsDiv = document.createElement('div');
+        resultsDiv.style.cssText = 'margin-top: 12px; border-top: 1px solid #e5e7eb; padding-top: 12px;';
+        
+        result.results.forEach((r, idx) => {
+          const item = document.createElement('div');
+          item.style.cssText = 'margin-bottom: 8px; padding: 8px; background: #f9fafb; border-radius: 4px; font-size: 12px;';
+          item.innerHTML = `
+            <div style="font-weight: 500; color: ${r.ok ? '#10b981' : '#ef4444'};">
+              ${r.ok ? '✅' : '❌'} ${r.connectionName} (${r.provider})
+            </div>
+            ${r.members ? `<div style="color: #6b7280; margin-top: 4px;">Members: ${r.members}</div>` : ''}
+            ${r.repos ? `<div style="color: #6b7280;">Repos: ${r.repos}</div>` : ''}
+            ${r.error ? `<div style="color: #ef4444; margin-top: 4px; font-size: 11px;">${r.error.substring(0, 100)}</div>` : ''}
+          `;
+          resultsDiv.appendChild(item);
+        });
+        
+        popup.appendChild(resultsDiv);
+      }
+      
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = 'Close';
+      closeBtn.style.cssText = 'margin-top: 12px; padding: 8px 16px; background: #6b7280; color: white; border: none; border-radius: 4px; cursor: pointer;';
+      closeBtn.onclick = () => popup.remove();
+      popup.appendChild(closeBtn);
+      
+      document.body.appendChild(popup);
+      
+      // Auto-remove after 10 seconds
+      setTimeout(() => {
+        if (popup.parentNode) {
+          popup.remove();
+        }
+      }, 10000);
+    }
+
+    async function syncAll() {
+      const btn = document.getElementById('btn-sync-all');
+      if (!btn) return;
+      
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '🔄 Syncing...';
+      
+      try {
+        const response = await fetch('/sync-all', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${await response.text().catch(() => 'Unknown error')}`);
+        }
+        
+        const result = await response.json();
+        showSyncResultPopup(result);
+        window.refreshFooterLastSync?.();
+        
+      } catch (error) {
+        console.error('[sync-all] Error:', error);
+        showSyncResultPopup({
+          ok: false,
+          totalConnections: 0,
+          synced: 0,
+          failed: 0,
+          results: [],
+          errors: [error?.message || String(error)],
+        });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    async function onLoad() {
+      TM.initTheme();
+      TM.initShell('dashboard');
+      
+      // Setup Sync All button
+      const btnSyncAll = document.getElementById('btn-sync-all');
+      if (btnSyncAll) {
+        btnSyncAll.addEventListener('click', syncAll);
+      }
+      
+      // Check if user has organization context
+      await checkOrgContext();
+
+      // Top contributors (weekly)
+      await loadTopWeekly();
+
+      // New raw users widget
+      await loadNewRawUsersWidget();
+
+      // Typical day (busiest hours)
+      await refreshTypical();
+
+      // Populate managed members
+      try {
+        const rm = await fetch('/api/managed-members?page=1&pageSize=1000', { credentials: 'include' });
+        const jm = await rm.json();
+        const selM = document.getElementById('sel-member');
+        (jm.items||[]).forEach(mm => {
+          const opt = document.createElement('option');
+          opt.value = mm.id; opt.textContent = mm.name || mm.id;
+          selM.appendChild(opt);
+        });
+        if (selM.options.length > 0) { selM.selectedIndex = 0; await loadMemberChart(selM.value); }
+        selM.addEventListener('change', async ()=>{ await loadMemberChart(selM.value); });
+      } catch(e) {}
+
+      // Populate Typical-day filters
+      try {
+        const selM = document.getElementById('sel-typical-member');
+        const selT = document.getElementById('sel-typical-team');
+        // members list (reuse fetched users if available)
+        if (selM) {
+          if (selM.children.length === 0) {
+            const rm = await fetch('/api/managed-members?page=1&pageSize=1000', { credentials: 'include' });
+            const jm = await rm.json();
+            const optAll = document.createElement('option'); optAll.value=''; optAll.textContent='All members'; selM.appendChild(optAll);
+            (jm.items||[]).forEach(mm => { const opt = document.createElement('option'); opt.value = mm.id; opt.textContent = mm.name || mm.id; selM.appendChild(opt); });
+          }
+          selM.addEventListener('change', async ()=>{ const t = document.getElementById('sel-typical-team'); if (selM.value && t) t.value=''; await refreshTypical(); });
+        }
+        if (selT) {
+          if (selT.children.length === 0) {
+            const rt = await fetch('/api/teams?page=1&pageSize=1000', { credentials: 'include' });
+            const jt = await rt.json();
+            const optAllT = document.createElement('option'); optAllT.value=''; optAllT.textContent='All teams'; selT.appendChild(optAllT);
+            (jt.items||[]).forEach(t => { const opt = document.createElement('option'); opt.value = t.id; opt.textContent = t.name || t.id; selT.appendChild(opt); });
+          }
+          selT.addEventListener('change', async ()=>{ const m = document.getElementById('sel-typical-member'); if (selT.value && m) m.value=''; await refreshTypical(); });
+        }
+        const btnRef = document.getElementById('btn-refresh-typical');
+        btnRef?.addEventListener('click', refreshTypical);
+      } catch {}
+
+      // Populate teams
+      try {
+        const rt = await fetch('/api/teams?page=1&pageSize=1000', { credentials: 'include' });
+        const jt = await rt.json();
+        const selT = document.getElementById('sel-team');
+        (jt.items||[]).forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id; opt.textContent = t.name || t.id;
+          selT.appendChild(opt);
+        });
+        if (selT.options.length > 0) { selT.selectedIndex = 0; await loadTeamChart(selT.value); }
+        selT.addEventListener('change', async ()=>{ await loadTeamChart(selT.value); });
+      } catch(e) {}
+    }
+    window.addEventListener('DOMContentLoaded', onLoad);
+  </script>
+  </head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div style="margin-bottom: 12px;">
+      <button id="btn-sync-all" class="btn" style="background-color: #ef4444; color: white; border: none; padding: 12px 24px; font-weight: 600; cursor: pointer; border-radius: 8px;">
+        🔄 Sync All
+      </button>
+    </div>
+    <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items:flex-start;">
+      <div id="new-raw-users-widget"></div>
+      <div class="card" id="card-top-weekly-member">
+        <strong data-i18n="top.member.week">Top contributor (7d) — Member</strong>
+        <ol id="top-member-weekly" style="margin:6px 0 0 18px; padding:0;"></ol>
+      </div>
+      <div class="card" id="card-top-weekly-team">
+        <strong data-i18n="top.team.week">Top contributor (7d) — Team</strong>
+        <ol id="top-team-weekly" style="margin:6px 0 0 18px; padding:0;"></ol>
+      </div>
+    </div>
+      <div class="card" style="margin-top:12px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <h3 data-i18n="dashboard.typical_day">Typical day — busiest hours (7d)</h3>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="sel-typical-member" class="select" style="min-width:180px;"></select>
+          <select id="sel-typical-team" class="select" style="min-width:180px;"></select>
+          <button class="btn-outline" id="btn-refresh-typical" data-i18n="filter">Filter</button>
+        </div>
+      </div>
+      <canvas id="chart-typical-day" height="100"></canvas>
+    </div>
+    
+    <div class="card" style="margin-top:12px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <h3 data-i18n="dashboard.managed_member_weekly">Managed Member (7d)</h3>
+        <select id="sel-member" class="select"></select>
+      </div>
+      <canvas id="chart-dashboard-member" height="100"></canvas>
+      <div class="muted" id="chart-member-empty" style="display:none; margin-top:8px;" data-i18n="dashboard.no_activities_member">No activities for this managed member in last 7 days</div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <h3 data-i18n="dashboard.team_weekly">Team (7d)</h3>
+        <select id="sel-team" class="select"></select>
+      </div>
+      <canvas id="chart-dashboard-team" height="100"></canvas>
+      <div class="muted" id="chart-team-empty" style="display:none; margin-top:8px;" data-i18n="dashboard.no_activities_team">No activities for this team in last 7 days</div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    document.getElementById('btn-refresh-typical')?.addEventListener('click', async ()=>{
+      try {
+        const selMember = document.getElementById('sel-typical-member');
+        const selTeam = document.getElementById('sel-typical-team');
+        const memberQ = selMember && selMember.value ? `&memberId=${encodeURIComponent(selMember.value)}` : '';
+        const teamQ = (!memberQ && selTeam && selTeam.value) ? `&teamId=${encodeURIComponent(selTeam.value)}` : '';
+        const r = await fetch(`/stats/actions/hourly?lastDays=7${memberQ}${teamQ}`, { credentials: 'include' });
+        const j = await r.json();
+        const items = j.items||[];
+        const labels = items.map((x)=> String(x.hour).padStart(2,'0')+':00');
+        const data = items.map((x)=> x.count||0);
+        const canvas = document.getElementById('chart-typical-day');
+        if (canvas) {
+          if (window.TYPICAL_DAY_CHART) { try { window.TYPICAL_DAY_CHART.destroy(); } catch(e){} }
+          window.TYPICAL_DAY_CHART = new Chart(canvas, { type:'bar', data:{ labels, datasets:[{ label:'Busiest hours (7d)', data, backgroundColor:'#60a5fa' }]}, options:{ plugins:{ legend:{ display:true } }, scales:{ x:{ grid:{ display:false } }, y:{ beginAtZero:true } } } });
+        }
+      } catch {}
+    });
+  </script>
+</body>
+</html>

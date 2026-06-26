@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Plans</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>
+    function computeCost(members){
+      const n = Math.max(0, Math.floor(Number(members) || 0));
+      let perUser = 0;
+      if (n <= 5) perUser = 0; else if (n <= 10) perUser = 1; else perUser = 5;
+      const monthly = n * perUser;
+      return { n, perUser, monthly, tier: (n<=5?'Free':(n<=10?'Pro-10':'Pro-Scale')) };
+    }
+    function update(){
+      const input = document.getElementById('members');
+      const res = computeCost(input.value);
+      document.getElementById('tier').textContent = res.tier;
+      document.getElementById('perUser').textContent = `$${res.perUser}/user/mo`;
+      document.getElementById('monthly').textContent = `$${res.monthly}/mo`;
+      document.getElementById('usersCount').textContent = `${res.n} users`;
+    }
+    window.addEventListener('DOMContentLoaded', () => { TM.initTheme(); TM.initShell('config-plans'); update(); });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
+      <div class="card">
+        <h3>Free</h3>
+        <p class="muted">Up to 5 team members. Core dashboards and daily summaries.</p>
+        <p><strong>$0</strong> / user / month</p>
+      </div>
+      <div class="card">
+        <h3>Pro-10</h3>
+        <p class="muted">From 6 to 10 team members. Advanced dashboards and integrations.</p>
+        <p><strong>$1</strong> / user / month</p>
+      </div>
+      <div class="card">
+        <h3>Pro-Scale</h3>
+        <p class="muted">11+ team members. Priority features and scale support.</p>
+        <p><strong>$5</strong> / user / month</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>Estimate your monthly cost</h3>
+      <div class="grid" style="grid-template-columns: 1fr 1fr 1fr 1fr; align-items:center;">
+        <label>Team size<br/><input id="members" class="input" type="number" min="0" step="1" value="5" oninput="update()" /></label>
+        <div>
+          <div class="muted">Tier</div>
+          <div id="tier">Free</div>
+        </div>
+        <div>
+          <div class="muted">Price per user</div>
+          <div id="perUser">$0/user/mo</div>
+        </div>
+        <div>
+          <div class="muted">Estimated total</div>
+          <div><span id="monthly">$0/mo</span> • <span id="usersCount">5 users</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+
+
+
+
+

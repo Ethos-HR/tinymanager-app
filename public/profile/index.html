@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Profile Settings</title>
+  <link rel="stylesheet" href="/ui/assets/app.css" />
+  <link rel="stylesheet" href="/ui/assets/profile.css" />
+  <script src="/ui/assets/app.js"></script>
+  <script>
+    let currentUser = null;
+    let isLoading = false;
+
+    async function onLoad(){
+      TM.initTheme(); 
+      TM.initShell('dashboard');
+      await loadProfile();
+    }
+
+    async function loadProfile() {
+      try {
+        isLoading = true;
+        showLoading();
+        const response = await fetch('/me');
+        const data = await response.json();
+        currentUser = data.user;
+        
+        if (currentUser) {
+          renderProfile();
+        } else {
+          showError('No user data available. Please log in again.');
+        }
+      } catch (error) {
+        console.error('Error loading profile:', error);
+        showError('Failed to load profile. Please try refreshing the page.');
+      } finally {
+        isLoading = false;
+      }
+    }
+
+    function showLoading() {
+      const container = document.getElementById('profile-container');
+      container.innerHTML = `
+        <div class="profile-loading">
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton skeleton-text"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      `;
+    }
+
+    function showError(message) {
+      const container = document.getElementById('profile-container');
+      container.innerHTML = `
+        <div class="profile-error">
+          <div class="error-icon">⚠️</div>
+          <h3>Error</h3>
+          <p>${message}</p>
+          <button onclick="loadProfile()" class="btn btn-primary">Retry</button>
+        </div>
+      `;
+    }
+
+    function renderProfile() {
+      const container = document.getElementById('profile-container');
+      container.innerHTML = `
+        <div class="profile-header">
+          <h1>Profile Settings</h1>
+          <p>Manage your account settings and preferences</p>
+        </div>
+
+        <div class="profile-tabs">
+          <button class="tab-button active" onclick="showTab('overview')">Overview</button>
+          <button class="tab-button" onclick="showTab('account')">Account</button>
+          <button class="tab-button" onclick="showTab('security')">Security</button>
+          <button class="tab-button" onclick="showTab('preferences')">Preferences</button>
+        </div>
+
+        <div id="tab-content">
+          ${renderOverview()}
+        </div>
+      `;
+    }
+
+    function renderOverview() {
+      const user = currentUser;
+      const initials = user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+      const memberSince = new Date(user.createdAt).toLocaleDateString();
+      const lastPasswordChange = user.lastPasswordChangeAt ? 
+        new Date(user.lastPasswordChangeAt).toLocaleDateString() : 'Never';
+
+      return `
+        <div class="tab-pane active" id="overview">
+          <div class="profile-card">
+            <div class="profile-header-card">
+              <div class="profile-avatar ${user.role.toLowerCase()}">
+                <span class="avatar-text">${initials}</span>
+              </div>
+              <div class="profile-info">
+                <h2>${user.name}</h2>
+                <p class="profile-email">
+                  <span class="material-symbols-outlined">mail</span>
+                  ${user.email}
+                  <button class="copy-btn" onclick="copyToClipboard('${user.email}', 'Email')" title="Copy email">
+                    <span class="material-symbols-outlined">content_copy</span>
+                  </button>
+                </p>
+              </div>
+              <button class="btn btn-outline" onclick="showTab('account')">
+                <span class="material-symbols-outlined">edit</span>
+                Edit Profile
+              </button>
+            </div>
+
+            <div class="profile-badges">
+              <span class="badge badge-${user.role.toLowerCase()}">${user.role}</span>
+              <span class="badge badge-${user.provider}">${user.provider.toUpperCase()}</span>
+            </div>
+
+            <div class="profile-details">
+              <div class="detail-item">
+                <label>User ID</label>
+                <div class="detail-value">
+                  <code>${user.id}</code>
+                  <button class="copy-btn" onclick="copyToClipboard('${user.id}', 'User ID')" title="Copy User ID">
+                    <span class="material-symbols-outlined">content_copy</span>
+                  </button>
+                </div>
+              </div>
+              <div class="detail-item">
+                <label>Tenant ID</label>
+                <div class="detail-value">
+                  <code>${user.tenantId}</code>
+                  <button class="copy-btn" onclick="copyToClipboard('${user.tenantId}', 'Tenant ID')" title="Copy Tenant ID">
+                    <span class="material-symbols-outlined">content_copy</span>
+                  </button>
+                </div>
+              </div>
+              <div class="detail-item">
+                <label>Member Since</label>
+                <div class="detail-value">${memberSince}</div>
+              </div>
+              ${user.lastPasswordChangeAt ? `
+                <div class="detail-item">
+                  <label>Last Password Change</label>
+                  <div class="detail-value">${lastPasswordChange}</div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="account">
+          ${renderAccount()}
+        </div>
+
+        <div class="tab-pane" id="security">
+          ${renderSecurity()}
+        </div>
+
+        <div class="tab-pane" id="preferences">
+          ${renderPreferences()}
+        </div>
+      `;
+    }
+
+    function renderAccount() {
+      const user = currentUser;
+      const canEditEmail = user.provider === 'local';
+
+      return `
+        <div class="profile-card">
+          <div class="card-header">
+            <h3>Account Information</h3>
+            <p>Update your personal information and contact details</p>
+          </div>
+          <form id="account-form" onsubmit="updateAccount(event)">
+            <div class="form-group">
+              <label for="name">Full Name</label>
+              <input type="text" id="name" name="name" value="${user.name}" required>
+            </div>
+            <div class="form-group">
+              <label for="email">Email Address</label>
+              <input type="email" id="email" name="email" value="${user.email}" ${canEditEmail ? '' : 'disabled'}>
+              ${!canEditEmail ? `
+                <div class="form-note">
+                  <span class="material-symbols-outlined">info</span>
+                  Email cannot be changed for ${user.provider} accounts. Contact support if you need to update your email.
+                </div>
+              ` : ''}
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" onclick="resetAccountForm()">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="save-account-btn">
+                <span class="material-symbols-outlined">save</span>
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderSecurity() {
+      const user = currentUser;
+
+      return `
+        <div class="profile-card">
+          <div class="card-header">
+            <h3>Two-Factor Authentication</h3>
+            <p>Add an extra layer of security to your account</p>
+          </div>
+          <div class="security-item">
+            <div class="security-info">
+              <label>Enable Two-Factor Authentication</label>
+              <p>${user.hasTwoFactorEnabled ? '2FA is currently enabled for your account' : '2FA is currently disabled. Enable it for better security.'}</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" ${user.hasTwoFactorEnabled ? 'checked' : ''} onchange="toggle2FA(this.checked)">
+              <span class="slider"></span>
+            </label>
+          </div>
+          ${!user.hasTwoFactorEnabled ? `
+            <div class="form-note">
+              <span class="material-symbols-outlined">info</span>
+              This is a stub implementation. In a real application, this would guide you through setting up 2FA with an authenticator app.
+            </div>
+          ` : ''}
+        </div>
+
+        ${user.provider === 'local' ? `
+          <div class="profile-card">
+            <div class="card-header">
+              <h3>Password</h3>
+              <p>Manage your account password</p>
+            </div>
+            <div class="security-item">
+              <div class="security-info">
+                <p>Last changed: ${user.lastPasswordChangeAt ? new Date(user.lastPasswordChangeAt).toLocaleDateString() : 'Never'}</p>
+              </div>
+              <button class="btn btn-primary" onclick="showChangePasswordModal()">Change Password</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="profile-card">
+          <div class="card-header">
+            <h3>Active Sessions</h3>
+            <p>Manage your active sessions across devices</p>
+          </div>
+          <div class="sessions-list">
+            <div class="session-item">
+              <div class="session-info">
+                <div class="session-device">
+                  <span class="material-symbols-outlined">computer</span>
+                  <div>
+                    <strong>Current Session</strong>
+                    <p>This device • ${new Date().toLocaleString()}</p>
+                  </div>
+                </div>
+              </div>
+              <span class="session-status active">Active</span>
+            </div>
+          </div>
+          <div class="security-actions">
+            <button class="btn btn-outline" onclick="revokeOtherSessions()">
+              <span class="material-symbols-outlined">logout</span>
+              Sign Out All Other Devices
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPreferences() {
+      const user = currentUser;
+      const prefs = user.preferences || { theme: 'system', locale: 'en', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+
+      return `
+        <div class="profile-card">
+          <div class="card-header">
+            <h3>Preferences</h3>
+            <p>Customize your experience and application settings</p>
+          </div>
+          <form id="preferences-form" onsubmit="updatePreferences(event)">
+            <div class="form-group">
+              <label>Theme</label>
+              <div class="radio-group">
+                <label class="radio-item">
+                  <input type="radio" name="theme" value="system" ${prefs.theme === 'system' ? 'checked' : ''}>
+                  <span>System (follows your device settings)</span>
+                </label>
+                <label class="radio-item">
+                  <input type="radio" name="theme" value="light" ${prefs.theme === 'light' ? 'checked' : ''}>
+                  <span>Light</span>
+                </label>
+                <label class="radio-item">
+                  <input type="radio" name="theme" value="dark" ${prefs.theme === 'dark' ? 'checked' : ''}>
+                  <span>Dark</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="locale">Language</label>
+              <select id="locale" name="locale">
+                <option value="en" ${prefs.locale === 'en' ? 'selected' : ''}>English</option>
+                <option value="pt" ${prefs.locale === 'pt' ? 'selected' : ''}>Português</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="timezone">Timezone</label>
+              <select id="timezone" name="timezone">
+                <option value="UTC" ${prefs.timezone === 'UTC' ? 'selected' : ''}>UTC</option>
+                <option value="America/New_York" ${prefs.timezone === 'America/New_York' ? 'selected' : ''}>America/New_York</option>
+                <option value="America/Chicago" ${prefs.timezone === 'America/Chicago' ? 'selected' : ''}>America/Chicago</option>
+                <option value="America/Denver" ${prefs.timezone === 'America/Denver' ? 'selected' : ''}>America/Denver</option>
+                <option value="America/Los_Angeles" ${prefs.timezone === 'America/Los_Angeles' ? 'selected' : ''}>America/Los_Angeles</option>
+                <option value="America/Sao_Paulo" ${prefs.timezone === 'America/Sao_Paulo' ? 'selected' : ''}>America/Sao_Paulo</option>
+                <option value="Europe/London" ${prefs.timezone === 'Europe/London' ? 'selected' : ''}>Europe/London</option>
+                <option value="Europe/Paris" ${prefs.timezone === 'Europe/Paris' ? 'selected' : ''}>Europe/Paris</option>
+                <option value="Europe/Berlin" ${prefs.timezone === 'Europe/Berlin' ? 'selected' : ''}>Europe/Berlin</option>
+                <option value="Asia/Tokyo" ${prefs.timezone === 'Asia/Tokyo' ? 'selected' : ''}>Asia/Tokyo</option>
+                <option value="Asia/Shanghai" ${prefs.timezone === 'Asia/Shanghai' ? 'selected' : ''}>Asia/Shanghai</option>
+                <option value="Australia/Sydney" ${prefs.timezone === 'Australia/Sydney' ? 'selected' : ''}>Australia/Sydney</option>
+              </select>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" onclick="resetPreferencesForm()">Reset</button>
+              <button type="submit" class="btn btn-primary" id="save-preferences-btn">
+                <span class="material-symbols-outlined">save</span>
+                Save Preferences
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function showTab(tabName) {
+      // Update tab buttons
+      document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+      event.target.classList.add('active');
+
+      // Update tab content
+      document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+      document.getElementById(tabName).classList.add('active');
+    }
+
+    async function copyToClipboard(text, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`${label} copied to clipboard`, 'success');
+      } catch (error) {
+        showToast('Failed to copy to clipboard', 'error');
+      }
+    }
+
+    async function updateAccount(event) {
+      event.preventDefault();
+      const form = event.target;
+      const formData = new FormData(form);
+      const data = Object.fromEntries(formData);
+
+      try {
+        const saveBtn = document.getElementById('save-account-btn');
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<span class="material-symbols-outlined">hourglass_empty</span> Saving...';
+
+        const response = await fetch('/me', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Failed to update profile');
+        }
+
+        const result = await response.json();
+        currentUser = result.user;
+        showToast('Profile updated successfully', 'success');
+        renderProfile();
+      } catch (error) {
+        showToast(error.message, 'error');
+      } finally {
+        const saveBtn = document.getElementById('save-account-btn');
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<span class="material-symbols-outlined">save</span> Save Changes';
+      }
+    }
+
+    function resetAccountForm() {
+      const form = document.getElementById('account-form');
+      form.reset();
+    }
+
+    async function updatePreferences(event) {
+      event.preventDefault();
+      const form = event.target;
+      const formData = new FormData(form);
+      const data = Object.fromEntries(formData);
+
+      try {
+        const saveBtn = document.getElementById('save-preferences-btn');
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<span class="material-symbols-outlined">hourglass_empty</span> Saving...';
+
+        const response = await fetch('/me/preferences', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Failed to update preferences');
+        }
+
+        const result = await response.json();
+        currentUser = result.user;
+        showToast('Preferences updated successfully', 'success');
+        
+        // Apply theme immediately
+        applyTheme(data.theme);
+      } catch (error) {
+        showToast(error.message, 'error');
+      } finally {
+        const saveBtn = document.getElementById('save-preferences-btn');
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<span class="material-symbols-outlined">save</span> Save Preferences';
+      }
+    }
+
+    function resetPreferencesForm() {
+      const form = document.getElementById('preferences-form');
+      form.reset();
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.classList.remove('theme-light', 'theme-dark');
+      if (theme === 'light') {
+        document.documentElement.classList.add('theme-light');
+      } else if (theme === 'dark') {
+        document.documentElement.classList.add('theme-dark');
+      } else {
+        // System theme
+        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.classList.add(systemTheme === 'dark' ? 'theme-dark' : 'theme-light');
+      }
+    }
+
+    function toggle2FA(enabled) {
+      showToast(enabled ? '2FA setup is not yet implemented. This is a UI preview.' : '2FA has been disabled (stub).', 'info');
+    }
+
+    function showChangePasswordModal() {
+      const modal = document.createElement('div');
+      modal.className = 'modal-overlay';
+      modal.innerHTML = `
+        <div class="modal">
+          <div class="modal-header">
+            <h3>Change Password</h3>
+            <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
+          </div>
+          <form onsubmit="changePassword(event)">
+            <div class="form-group">
+              <label for="current-password">Current Password</label>
+              <input type="password" id="current-password" name="currentPassword" required>
+            </div>
+            <div class="form-group">
+              <label for="new-password">New Password</label>
+              <input type="password" id="new-password" name="newPassword" required minlength="8">
+            </div>
+            <div class="form-group">
+              <label for="confirm-password">Confirm New Password</label>
+              <input type="password" id="confirm-password" name="confirmPassword" required minlength="8">
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+              <button type="submit" class="btn btn-primary">Change Password</button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    async function changePassword(event) {
+      event.preventDefault();
+      const form = event.target;
+      const formData = new FormData(form);
+      const data = Object.fromEntries(formData);
+
+      if (data.newPassword !== data.confirmPassword) {
+        showToast('New passwords do not match', 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch('/me/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentPassword: data.currentPassword,
+            newPassword: data.newPassword
+          })
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Failed to change password');
+        }
+
+        showToast('Password changed successfully', 'success');
+        form.closest('.modal-overlay').remove();
+        loadProfile(); // Reload to update lastPasswordChangeAt
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    }
+
+    async function revokeOtherSessions() {
+      if (!confirm('This will sign you out of all other devices. Continue?')) return;
+
+      try {
+        const response = await fetch('/me/sessions/revoke-others', {
+          method: 'POST'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to revoke sessions');
+        }
+
+        showToast('All other sessions have been revoked', 'success');
+      } catch (error) {
+        showToast('Failed to revoke sessions', 'error');
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      toast.className = `toast toast-${type}`;
+      toast.innerHTML = `
+        <span class="material-symbols-outlined">${type === 'success' ? 'check_circle' : type === 'error' ? 'error' : 'info'}</span>
+        <span>${message}</span>
+      `;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.classList.add('show');
+      }, 100);
+      
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    window.addEventListener('DOMContentLoaded', onLoad);
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div id="profile-container">
+      <div class="profile-loading">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-text"></div>
+        <div class="skeleton skeleton-card"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Raw Member Activities</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let activities = [];
+    let memberInfo = null;
+    
+    async function loadActivities(){
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const memberId = urlParams.get('memberId');
+        const provider = urlParams.get('provider') || 'trello';
+        
+        if (!memberId) {
+          document.getElementById('member-name').textContent = 'No member selected';
+          document.getElementById('activities-info').textContent = 'No member ID provided';
+          return;
+        }
+        
+        // Load activities from API
+        const activitiesResponse = await fetch(`/activities/raw-member?memberId=${encodeURIComponent(memberId)}&page=1&pageSize=100`, { 
+          credentials: 'include' 
+        });
+        
+        if (!activitiesResponse.ok) {
+          throw new Error('Failed to load activities');
+        }
+        
+        const activitiesData = await activitiesResponse.json();
+        activities = activitiesData.items || [];
+        
+        // Set member name from API response
+        if (activitiesData.memberName) {
+          document.getElementById('member-name').textContent = activitiesData.memberName;
+        } else {
+          document.getElementById('member-name').textContent = memberId;
+        }
+        document.getElementById('provider-badge').textContent = provider.toUpperCase();
+        
+        // Render activities
+        renderActivities();
+        
+      } catch(e) {
+        console.error('Error loading activities:', e);
+        document.getElementById('member-name').textContent = 'Error loading member';
+        document.getElementById('activities-info').textContent = 'Failed to load activities: ' + e.message;
+      }
+    }
+    
+    function renderActivities() {
+      const activitiesInfo = document.getElementById('activities-info');
+      const activitiesTable = document.getElementById('activities-table');
+      const tbody = document.getElementById('activities-rows');
+      
+      if (!activities || activities.length === 0) {
+        activitiesInfo.textContent = 'No activities found for this member';
+        activitiesInfo.style.display = 'block';
+        activitiesTable.style.display = 'none';
+        return;
+      }
+      
+      activitiesInfo.style.display = 'none';
+      activitiesTable.style.display = 'table';
+      tbody.innerHTML = '';
+      
+      activities.forEach(activity => {
+        const tr = document.createElement('tr');
+        const date = activity.date ? new Date(activity.date).toLocaleString() : '—';
+        const type = activity.type || '—';
+        const text = activity.text || activity.board || '—';
+        
+        tr.innerHTML = `
+          <td>${date}</td>
+          <td><span class="badge">${type}</span></td>
+          <td>${text}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    
+    window.addEventListener('DOMContentLoaded', () => { 
+      TM.initTheme(); 
+      TM.initShell('team-raw-members'); 
+      loadActivities(); 
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+        <div>
+          <a href="/team/raw-members.html" style="color: var(--muted); text-decoration: none; font-size: 0.875rem;">
+            ← <span data-i18n="raw_members">Raw Members</span>
+          </a>
+          <h2 style="margin: 0.5rem 0;">
+            <span id="member-name">Loading...</span>
+            <span id="provider-badge" class="badge" style="font-size: 0.75rem; margin-left: 0.5rem;"></span>
+          </h2>
+        </div>
+      </div>
+      
+      <div id="activities-info" style="text-align: center; padding: 3rem; color: var(--muted);">
+        Loading activities...
+      </div>
+      
+      <table class="table" id="activities-table" style="display: none;">
+        <thead>
+          <tr>
+            <th data-i18n="date">Date</th>
+            <th data-i18n="type">Type</th>
+            <th data-i18n="description">Description</th>
+          </tr>
+        </thead>
+        <tbody id="activities-rows"></tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
+

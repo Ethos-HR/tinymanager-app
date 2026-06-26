@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Managed Member Activities</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let activities = [];
+    let managedMemberId = '';
+    let managedMemberName = '';
+    let managedMemberData = null;
+    
+    // Fallback for t() function if not loaded
+    if (typeof t === 'undefined') {
+      window.t = function(key) {
+        return key; // Return the key itself as fallback
+      };
+    }
+
+    async function loadManagedMemberInfo() {
+      try {
+        const response = await fetch(`/api/managed-members/${managedMemberId}`, { credentials: 'include' });
+        if (response.ok) {
+          managedMemberData = await response.json();
+          managedMemberName = managedMemberData.name || 'Unknown';
+          document.getElementById('member-name').textContent = managedMemberName;
+        }
+      } catch (error) {
+        console.error('Error loading managed member info:', error);
+      }
+    }
+
+    async function loadRawMembers() {
+      try {
+        // Get all raw members
+        const response = await fetch('/raw-members?page=1&pageSize=1000', { credentials: 'include' });
+        if (!response.ok) {
+          throw new Error('Failed to load raw members');
+        }
+        const data = await response.json();
+        return data.items || [];
+      } catch (error) {
+        console.error('Error loading raw members:', error);
+        return [];
+      }
+    }
+
+    async function loadActivities() {
+      try {
+        if (!managedMemberData || !managedMemberData.memberIds || managedMemberData.memberIds.length === 0) {
+          document.getElementById('activities-info').textContent = 'No raw members associated with this managed member';
+          document.getElementById('activities-info').style.display = 'block';
+          document.getElementById('activities-table').style.display = 'none';
+          return;
+        }
+        
+        // Load all raw members to get their external IDs and providers
+        const rawMembers = await loadRawMembers();
+        
+        // Get raw members that are part of this managed member
+        const relevantRawMembers = rawMembers.filter(rm => 
+          managedMemberData.memberIds.includes(rm.id)
+        );
+        
+        console.log('📊 Relevant raw members:', relevantRawMembers.length);
+        
+        if (relevantRawMembers.length === 0) {
+          document.getElementById('activities-info').textContent = 'No raw members found for this managed member';
+          document.getElementById('activities-info').style.display = 'block';
+          document.getElementById('activities-table').style.display = 'none';
+          return;
+        }
+        
+        // Fetch activities for each raw member
+        const allActivities = [];
+        for (const rawMember of relevantRawMembers) {
+          try {
+            const activitiesResponse = await fetch(
+              `/activities/raw-member?memberId=${encodeURIComponent(rawMember.externalId)}&provider=${encodeURIComponent(rawMember.provider)}&page=1&pageSize=100`,
+              { credentials: 'include' }
+            );
+            
+            if (activitiesResponse.ok) {
+              const activitiesData = await activitiesResponse.json();
+              if (activitiesData.items && activitiesData.items.length > 0) {
+                // Add raw member info to each activity
+                activitiesData.items.forEach(act => {
+                  act.rawMemberName = rawMember.name;
+                  act.rawMemberEmail = rawMember.email;
+                });
+                allActivities.push(...activitiesData.items);
+              }
+            }
+          } catch (error) {
+            console.error(`Error loading activities for ${rawMember.name}:`, error);
+          }
+        }
+        
+        // Sort activities by date (most recent first)
+        activities = allActivities.sort((a, b) => {
+          const dateA = a.date ? new Date(a.date).getTime() : 0;
+          const dateB = b.date ? new Date(b.date).getTime() : 0;
+          return dateB - dateA;
+        });
+        
+        console.log('📊 Total activities loaded:', activities.length);
+        
+        // Render activities
+        renderActivities();
+        
+      } catch (error) {
+        console.error('Error loading activities:', error);
+        document.getElementById('activities-info').textContent = 'Failed to load activities: ' + error.message;
+        document.getElementById('activities-info').style.display = 'block';
+        document.getElementById('activities-table').style.display = 'none';
+      }
+    }
+
+    function renderActivities() {
+      const activitiesInfo = document.getElementById('activities-info');
+      const activitiesTable = document.getElementById('activities-table');
+      const tbody = document.getElementById('activities-rows');
+      
+      if (!activities || activities.length === 0) {
+        activitiesInfo.textContent = t('no_activities_found');
+        activitiesInfo.style.display = 'block';
+        activitiesTable.style.display = 'none';
+        return;
+      }
+      
+      activitiesInfo.style.display = 'none';
+      activitiesTable.style.display = 'table';
+      tbody.innerHTML = '';
+      
+      activities.forEach(activity => {
+        const tr = document.createElement('tr');
+        const date = activity.date ? new Date(activity.date).toLocaleString() : '—';
+        const type = activity.type || '—';
+        const text = activity.text || activity.board || activity.description || '—';
+        const member = activity.rawMemberName || activity.rawMemberEmail || '—';
+        
+        tr.innerHTML = `
+          <td>${date}</td>
+          <td><span class="badge">${type}</span></td>
+          <td>${text}</td>
+          <td>${member}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Get managed member ID from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        managedMemberId = urlParams.get('id');
+        
+        if (!managedMemberId) {
+          document.getElementById('activities-info').textContent = 'No managed member ID provided';
+          document.getElementById('activities-info').style.display = 'block';
+          return;
+        }
+        
+        // Initialize theme and shell
+        TM.initTheme();
+        TM.initShell('team-managed-members');
+        
+        // Load managed member info and activities
+        await loadManagedMemberInfo();
+        await loadActivities();
+        
+        console.log('Managed member activities page loaded successfully');
+      } catch (err) {
+        console.error('Error in DOMContentLoaded:', err);
+      }
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+        <div>
+          <a href="/team/managed-members.html" style="color: var(--muted); text-decoration: none; font-size: 0.875rem;">
+            ← <span data-i18n="managed_members">Managed Members</span>
+          </a>
+          <h2 style="margin: 0.5rem 0;">
+            <span id="member-name">Loading...</span>
+          </h2>
+        </div>
+      </div>
+      
+      <div id="activities-info" style="text-align: center; padding: 3rem; color: var(--muted);">
+        Loading activities...
+      </div>
+      
+      <table class="table" id="activities-table" style="display: none;">
+        <thead>
+          <tr>
+            <th data-i18n="date">Date</th>
+            <th data-i18n="type">Type</th>
+            <th data-i18n="description">Description</th>
+            <th data-i18n="managed_member">Member</th>
+          </tr>
+        </thead>
+        <tbody id="activities-rows"></tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

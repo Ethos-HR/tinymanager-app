@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Managed Members</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let totalItems = 0;
+    let rawMembers = []; // Store raw members for provider icons
+
+    function iconForProvider(p) {
+      const prov = String(p || '').toLowerCase();
+      if (prov === 'trello') {
+        return '<span title="Trello"><span class="material-symbols-outlined" style="color:#0079bf;">view_kanban</span></span>';
+      }
+      if (prov === 'github') {
+        return '<span title="GitHub" style="color:#333;"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.33-.27 2.01-.27.68 0 1.37.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></span>';
+      }
+      if (prov === 'datadog') {
+        return '<span title="Datadog" style="color:#632CA6;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-1.5-8.5c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S8.172 12 9 12s1.5.672 1.5 1.5zm6 0c0 .828-.672 1.5-1.5 1.5s-1.5-.672-1.5-1.5S14.172 12 15 12s1.5.672 1.5 1.5zm-3 2.5c-1.381 0-2.5-1.119-2.5-2.5 0-.276.045-.543.126-.789C9.728 13.174 9.373 13 9 13c-1.105 0-2 .895-2 2 0 .552.224 1.05.585 1.414C7.95 16.95 8.448 17.5 9 17.5h6c.552 0 1.05-.55 1.415-1.086.361-.364.585-.862.585-1.414 0-1.105-.895-2-2-2-.373 0-.728.174-.876.211.081.246.126.513.126.789 0 1.381-1.119 2.5-2.5 2.5z"/></svg></span>';
+      }
+      if (prov === 'mongoatlas' || prov === 'mongodb') {
+        return '<span title="MongoDB Atlas" style="color:#00ED64;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M17.193 9.555c-1.264-5.58-4.252-7.414-4.252-7.414S9.582 3.975 8.318 9.555c-.18.788-.1 1.527.18 2.11l1.625 2.76 1.625-2.76c.28-.583.36-1.322.18-2.11zm1.139 2.83c.35.75.42 1.6.18 2.38l-1.5 2.6c-.28.58-.78 1-1.34 1.21-.18.07-.38.12-.58.14a2.97 2.97 0 0 1-2.14-.35c-.28-.15-.52-.35-.7-.58l-1.5-2.6c-.24-.78-.17-1.63.18-2.38.35-.75.95-1.33 1.68-1.65.73-.32 1.55-.35 2.3-.1.75.25 1.4.75 1.85 1.4.45.65.7 1.43.7 2.23 0 .8-.25 1.58-.7 2.23z"/><path d="M12 22s8-4.58 8-13a8 8 0 1 0-16 0c0 8.42 8 13 8 13z"/></svg></span>';
+      }
+      if (prov === 'discord') {
+        return '<span title="Discord" style="color:#5865f2;"><span class="material-symbols-outlined">chat</span></span>';
+      }
+      return `<span title="${p || 'Unknown'}" style="color:var(--muted);">🔗</span>`;
+    }
+    let modalMode = 'create'; // 'create' | 'edit'
+    let currentManagedMemberId = '';
+    
+    // Fallback for t() function if not loaded
+    if (typeof t === 'undefined') {
+      window.t = function(key) {
+        return key; // Return the key itself as fallback
+      };
+    }
+
+    async function loadRawMembers() {
+      if (rawMembers.length === 0) {
+        try {
+          console.log('Loading raw members for provider icons...');
+          
+          // Load all pages of raw members
+          let allRawMembers = [];
+          let page = 1;
+          let hasMore = true;
+          
+          while (hasMore) {
+            const r = await fetch(`/raw-members?page=${page}&pageSize=100`, { credentials: 'include' });
+            const j = await r.json();
+            
+            if (j.items && j.items.length > 0) {
+              allRawMembers = [...allRawMembers, ...j.items];
+              page++;
+              
+              // Check if we have more pages
+              const totalPages = Math.ceil((j.total || 0) / (j.pageSize || 100));
+              hasMore = page <= totalPages;
+            } else {
+              hasMore = false;
+            }
+          }
+          
+          rawMembers = allRawMembers;
+          console.log('Loaded raw members for provider icons:', rawMembers.length);
+        } catch (error) {
+          console.error('Error loading raw members:', error);
+          rawMembers = [];
+        }
+      }
+    }
+
+    async function load(page = 1){
+      // Load raw members first for provider icons
+      await loadRawMembers();
+      
+      const r = await fetch(`/api/managed-members?page=${page}&pageSize=10`, { credentials: 'include' });
+      const j = await r.json();
+      const rows = document.getElementById('rows');
+      if (!rows) {
+        console.error('rows element not found');
+        return;
+      }
+      rows.innerHTML = '';
+      
+      // Update pagination info
+      currentPage = j.page || 1;
+      totalPages = Math.ceil((j.total || 0) / (j.pageSize || 10));
+      totalItems = j.total || 0;
+      
+      (j.items||[]).forEach(mm => {
+        const tr = document.createElement('tr');
+        // Get raw member names with provider icons
+        const memberNames = Array.isArray(mm.memberIds) ? mm.memberIds.map(id => {
+          const rawMember = rawMembers.find(rm => rm.id === id);
+          if (rawMember) {
+            const icon = iconForProvider(rawMember.provider);
+            const name = rawMember.name || rawMember.email || rawMember.externalId || 'Unknown';
+            return `<span style="display:inline-flex; align-items:center; gap:4px; margin-right:8px;">${icon} ${name}</span>`;
+          }
+          return `<span style="color:var(--muted);">${id}</span>`; // Fallback to ID if raw member not found
+        }).join('') : '—';
+        tr.innerHTML = `<td>${mm.name||'—'}</td><td>${memberNames}</td><td class="muted">${new Date(mm.createdAt).toLocaleString()}</td><td><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-ghost" title="${typeof t === 'function' ? t('profile') : 'Profile'}" data-profile="${mm.id}"><span class="material-symbols-outlined">person</span></button><button class="btn-ghost" title="${t('edit_managed_member')}" data-edit="${mm.id}"><span class="material-symbols-outlined">edit</span></button><button class="btn-ghost" title="${t('show_activities')}" data-activities="${mm.id}"><span class="material-symbols-outlined">history</span></button><button class="btn-ghost" title="${t('delete_managed_member')}" data-del="${mm.id}"><span class="material-symbols-outlined">delete</span></button></div></td>`;
+        rows.appendChild(tr);
+      });
+      
+      // Update pagination controls
+      updatePaginationControls();
+      
+      rows.querySelectorAll('button[data-profile]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-profile');
+          if (id) window.location.href = `/team/managed-member-profile.html?id=${encodeURIComponent(id)}`;
+        });
+      });
+      rows.querySelectorAll('button[data-activities]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-activities');
+          if (id) window.location.href = `/team/managed-members-activities.html?id=${encodeURIComponent(id)}`;
+        });
+      });
+      
+      rows.querySelectorAll('button[data-edit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-edit');
+          if (id) openEditor(id);
+        });
+      });
+      
+      rows.querySelectorAll('button[data-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-del');
+          if (!id) return;
+          if (!confirm(t('confirm_delete_managed_member'))) return;
+          try {
+            const r = await fetch(`/api/managed-members/${id}`, { method: 'DELETE', credentials: 'include' });
+            if (!r.ok) { 
+              const error = await r.text();
+              alert(t('failed_to_delete_managed_member') + ': ' + error); 
+              return; 
+            }
+            await load(currentPage);
+          } catch (error) {
+            alert(t('failed_to_delete_managed_member') + ': ' + error.message);
+          }
+        });
+      });
+    }
+
+    function updatePaginationControls() {
+      const paginationDiv = document.getElementById('pagination');
+      if (!paginationDiv) return;
+      
+      let html = `<div class="pagination-info">Showing ${((currentPage - 1) * 10) + 1}-${Math.min(currentPage * 10, totalItems)} of ${totalItems} items</div>`;
+      
+      if (totalPages > 1) {
+        html += '<div class="pagination-controls">';
+        
+        // Previous button
+        if (currentPage > 1) {
+          html += `<button class="btn-outline" onclick="load(${currentPage - 1})">Previous</button>`;
+        }
+        
+        // Page numbers
+        const startPage = Math.max(1, currentPage - 2);
+        const endPage = Math.min(totalPages, currentPage + 2);
+        
+        if (startPage > 1) {
+          html += `<button class="btn-outline" onclick="load(1)">1</button>`;
+          if (startPage > 2) {
+            html += '<span>...</span>';
+          }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+          const isActive = i === currentPage ? 'btn' : 'btn-outline';
+          html += `<button class="${isActive}" onclick="load(${i})">${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) {
+            html += '<span>...</span>';
+          }
+          html += `<button class="btn-outline" onclick="load(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+          html += `<button class="btn-outline" onclick="load(${currentPage + 1})">Next</button>`;
+        }
+        
+        html += '</div>';
+      }
+      
+      paginationDiv.innerHTML = html;
+    }
+    async function loadUsers(){
+      try {
+        console.log('Loading raw users for managed member selection...');
+        
+        // Load all pages of raw members to ensure we get everyone
+        let allUsers = [];
+        let page = 1;
+        let hasMore = true;
+        
+        while (hasMore) {
+          const r = await fetch(`/raw-members?page=${page}&pageSize=100`, { credentials: 'include' });
+          const j = await r.json();
+          
+          console.log(`Loaded page ${page}: ${(j.items || []).length} raw users`);
+          
+          if (j.items && j.items.length > 0) {
+            allUsers = [...allUsers, ...j.items];
+            page++;
+            
+            // Check if we have more pages
+            const totalPages = Math.ceil((j.total || 0) / (j.pageSize || 100));
+            hasMore = page <= totalPages;
+          } else {
+            hasMore = false;
+          }
+        }
+        
+        console.log(`Total raw users loaded: ${allUsers.length}`);
+        
+        const sel = document.getElementById('sel-members');
+        if (!sel) {
+          console.error('sel-members not found');
+          return;
+        }
+        sel.innerHTML = '';
+        
+        if (allUsers.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No raw members available';
+          opt.disabled = true;
+          sel.appendChild(opt);
+          return;
+        }
+        
+        allUsers.forEach(u => {
+          const opt = document.createElement('option');
+          opt.value = u.id || '';
+          opt.textContent = `${u.name||u.email||u.externalId} (${u.provider||''})`;
+          sel.appendChild(opt);
+        });
+      } catch (err) {
+        console.error('Load users error:', err);
+        // Add a placeholder option
+        const sel = document.getElementById('sel-members');
+        if (sel) {
+          sel.innerHTML = `<option value="">${t('no_users_available')}</option>`;
+        }
+      }
+    }
+    function openModal(){
+      console.log('openModal called');
+      modalMode = 'create';
+      currentManagedMemberId = '';
+      const modalTitle = document.getElementById('modalTitle');
+      if (modalTitle) {
+        modalTitle.setAttribute('data-i18n', 'new_managed_member');
+        modalTitle.textContent = 'New Managed Member';
+      } else {
+        console.error('modalTitle not found!');
+      }
+      const mmName = document.getElementById('mm-name');
+      if (mmName) {
+        mmName.value = '';
+        mmName.disabled = false;
+      } else {
+        console.error('mm-name not found!');
+      }
+      const btnCreate = document.getElementById('btn-create');
+      if (btnCreate) {
+        console.log('btn-create found in openModal, attaching onclick');
+        btnCreate.setAttribute('data-i18n', 'create');
+        btnCreate.textContent = 'Create';
+        // Re-attach event listener to ensure it works
+        btnCreate.onclick = (e) => {
+          console.log('Create button clicked (from openModal)');
+          e.preventDefault();
+          e.stopPropagation();
+          createManagedMember();
+        };
+        console.log('onclick attached to btn-create in openModal');
+      } else {
+        console.error('btn-create NOT found in openModal!');
+      }
+      const modal = document.getElementById('modal');
+      if (modal) {
+        console.log('Opening modal');
+        modal.style.display='flex';
+      } else {
+        console.error('Modal element not found!');
+      }
+      loadUsers();
+    }
+    
+    function openEditor(id){
+      console.log('openEditor called with id:', id);
+      modalMode = 'edit';
+      currentManagedMemberId = id;
+      const modalTitle = document.getElementById('modalTitle');
+      if (modalTitle) {
+        modalTitle.setAttribute('data-i18n', 'edit_managed_member');
+        modalTitle.textContent = 'Edit Managed Member';
+      }
+      const mmName = document.getElementById('mm-name');
+      if (mmName) {
+        mmName.disabled = false; // Allow editing name in edit mode
+        mmName.value = ''; // Clear initially
+      }
+      const btnCreate = document.getElementById('btn-create');
+      if (btnCreate) {
+        btnCreate.setAttribute('data-i18n', 'update');
+        btnCreate.textContent = 'Update';
+        // Re-attach event listener to ensure it works
+        btnCreate.onclick = (e) => {
+          console.log('Update button clicked (from openEditor)');
+          e.preventDefault();
+          e.stopPropagation();
+          createManagedMember();
+        };
+      }
+      const modal = document.getElementById('modal');
+      if (modal) {
+        console.log('Opening edit modal for managed member:', id);
+        modal.style.display='flex';
+      }
+      
+      // Load users first
+      loadUsers().then(() => {
+        // Then load the managed member data
+        console.log('Loading managed member data for:', id);
+        fetch(`/api/managed-members/${id}`, { credentials: 'include' })
+          .then(r => {
+            console.log('GET managed member response status:', r.status);
+            if (!r.ok) throw new Error('Failed to fetch managed member');
+            return r.json();
+          })
+          .then(data => {
+            console.log('Managed member data loaded:', data);
+            const mmName = document.getElementById('mm-name');
+            if (mmName) {
+              mmName.value = data.name || '';
+              console.log('Set name field to:', data.name);
+            }
+            // Select the current memberIds
+            const sel = document.getElementById('sel-members');
+            if (sel) {
+              Array.from(sel.options).forEach(opt => {
+                const isSelected = (data.memberIds || []).includes(opt.value);
+                opt.selected = isSelected;
+                if (isSelected) {
+                  console.log('Pre-selected member:', opt.textContent);
+                }
+              });
+            }
+          })
+          .catch(err => {
+            console.error('Failed to load managed member:', err);
+            alert(t('failed_to_load_managed_member_data'));
+          });
+      });
+    }
+    
+    function closeModal(){ 
+      console.log('closeModal called');
+      const modal = document.getElementById('modal');
+      if (modal) {
+        modal.style.display='none';
+        console.log('Modal closed');
+      } else {
+        console.error('Modal element not found');
+      }
+    }
+    async function createManagedMember(){
+      console.log('createManagedMember called, modalMode:', modalMode);
+      const mmNameEl = document.getElementById('mm-name');
+      if (!mmNameEl) {
+        console.error('mm-name element not found');
+        return;
+      }
+      console.log('mm-name element found, value:', mmNameEl.value, 'type:', typeof mmNameEl.value);
+      const name = String(mmNameEl.value||'').trim();
+      console.log('Name after trim:', name, 'length:', name.length);
+      const sel = document.getElementById('sel-members');
+      if (!sel) {
+        console.error('sel-members element not found');
+        return;
+      }
+      const memberIds = Array.from(sel.selectedOptions).map(o=>o.value).filter(Boolean);
+      console.log('MemberIds:', memberIds);
+      
+      if (modalMode === 'create') {
+        if (!name) { 
+          console.error('Name is empty, showing alert');
+          alert(t('name_required')); 
+          return; 
+        }
+        try {
+          console.log('Sending POST request to /api/managed-members with:', { name, memberIds });
+          console.log('Request URL:', window.location.origin + '/api/managed-members');
+          console.log('Request body:', JSON.stringify({ name, memberIds }));
+          
+          const fetchPromise = fetch('/api/managed-members', { 
+            method:'POST', 
+            headers: { 
+              'Content-Type':'application/json' 
+            }, 
+            credentials: 'include', 
+            body: JSON.stringify({ name, memberIds }) 
+          });
+          
+          console.log('Fetch promise created, waiting for response...');
+          
+          // Add timeout to fetch
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error('Request timeout after 30 seconds')), 30000);
+          });
+          
+          const r = await Promise.race([fetchPromise, timeoutPromise]).catch(fetchError => {
+            console.error('Fetch error caught:', fetchError);
+            console.error('Error type:', fetchError.constructor?.name || typeof fetchError);
+            console.error('Error message:', fetchError.message || String(fetchError));
+            console.error('Error stack:', fetchError.stack);
+            throw new Error('Network error: ' + (fetchError.message || 'Failed to connect to server'));
+          });
+          
+          console.log('Response received!');
+          console.log('Response status:', r.status, r.statusText);
+          console.log('Response headers:', Object.fromEntries(r.headers.entries()));
+          
+          if (!r.ok) { 
+            let errorMsg = 'Unknown error';
+            try {
+              const errorData = await r.json();
+              errorMsg = errorData.error || errorData.message || JSON.stringify(errorData);
+            } catch {
+              errorMsg = await r.text().catch(() => `HTTP ${r.status}: ${r.statusText}`);
+            }
+            console.error('Server error:', errorMsg);
+            alert(t('failed_to_create_managed_member') + ': ' + errorMsg); 
+            return; 
+          }
+          const result = await r.json();
+          console.log('Managed member created successfully:', result);
+          await load(currentPage);
+          closeModal();
+        } catch (error) {
+          console.error('Error creating managed member:', error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          alert(t('failed_to_create_managed_member') + ': ' + errorMessage);
+        }
+      } else {
+        // Edit mode
+        try {
+          console.log('Sending PATCH request to /api/managed-members/' + currentManagedMemberId + ' with:', { name, memberIds });
+          const r = await fetch(`/api/managed-members/${currentManagedMemberId}`, { 
+            method: 'PATCH', 
+            headers: { 'Content-Type':'application/json' }, 
+            credentials: 'include', 
+            body: JSON.stringify({ name, memberIds }) 
+          });
+          console.log('Response status:', r.status);
+          if (!r.ok) { 
+            const error = await r.text();
+            console.error('Failed to update managed member, server response:', error);
+            alert(t('failed_to_update_managed_member') + ': ' + error); 
+            return; 
+          }
+          console.log('Managed member updated successfully.');
+          closeModal();
+          await load(currentPage);
+        } catch (error) {
+          console.error('Error updating managed member (fetch failed):', error);
+          alert(t('failed_to_update_managed_member') + ': ' + error.message);
+        }
+      }
+    }
+    window.addEventListener('DOMContentLoaded', () => { 
+      try {
+        TM.initTheme(); 
+        TM.initShell('team-managed-members'); 
+        load().catch(err => console.log('Load error (expected without backend):', err)); 
+        
+        const btnNew = document.getElementById('btn-new');
+        if (btnNew) {
+          btnNew.addEventListener('click', openModal);
+        } else {
+          console.error('btn-new not found');
+        }
+        
+        const btnClose = document.getElementById('btn-close');
+        if (btnClose) {
+          btnClose.addEventListener('click', closeModal);
+        } else {
+          console.error('btn-close not found');
+        }
+        
+        const btnCancel = document.getElementById('btn-cancel');
+        if (btnCancel) {
+          btnCancel.addEventListener('click', closeModal);
+        } else {
+          console.error('btn-cancel not found');
+        }
+        
+        // Use event delegation on the modal to catch clicks on btn-create
+        const modal = document.getElementById('modal');
+        if (modal) {
+          modal.addEventListener('click', (e) => {
+            const target = e.target;
+            // Check if the click is on btn-create or a child of btn-create
+            if (target.id === 'btn-create' || target.closest('#btn-create')) {
+              console.log('Create button clicked (via event delegation)');
+              e.preventDefault();
+              e.stopPropagation();
+              createManagedMember();
+            }
+          });
+          console.log('Event delegation attached to modal for btn-create');
+        } else {
+          console.error('Modal not found for event delegation!');
+        }
+        
+        const btnCreate = document.getElementById('btn-create');
+        if (btnCreate) {
+          console.log('btn-create found in DOMContentLoaded, attaching onclick');
+          // Use onclick instead of addEventListener to ensure it works even after textContent changes
+          btnCreate.onclick = (e) => {
+            console.log('Create button clicked (from DOMContentLoaded onclick)');
+            e.preventDefault();
+            e.stopPropagation();
+            createManagedMember();
+          };
+          console.log('Create button event listener attached in DOMContentLoaded');
+        } else {
+          console.error('btn-create button not found in DOMContentLoaded!');
+        }
+        console.log('Event listeners attached successfully');
+      } catch (err) {
+        console.error('Error in DOMContentLoaded:', err);
+      }
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <h2 data-i18n="managed_members">Managed Members</h2>
+        <button class="btn" id="btn-new" data-i18n="create">Create</button>
+      </div>
+      <table class="table" style="margin-top:12px;">
+        <thead><tr><th data-i18n="managed_members.name">Name</th><th data-i18n="managed_members.raw_members">Raw Members</th><th data-i18n="managed_members.created_at">Created at</th><th style="width:160px;" data-i18n="managed_members.actions">Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="pagination" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+  </div>
+  <div id="modal" class="modal" style="display:none;">
+    <div class="card" style="width:min(560px, 92vw);">
+      <header>
+        <strong id="modalTitle" data-i18n="new_managed_member">New Managed Member</strong>
+        <button class="btn-ghost" id="btn-close"><span class="material-symbols-outlined">close</span></button>
+      </header>
+      <div class="body">
+        <div style="display:grid; gap:10px;">
+          <label>
+            <div class="muted" data-i18n="name">Name</div>
+            <input class="input" id="mm-name" placeholder="Real user name" data-i18n-placeholder="managed_members.name_placeholder" />
+          </label>
+          <label>
+            <div class="muted" data-i18n="members">Members</div>
+            <select id="sel-members" class="select" multiple size="8" style="width:100%;"></select>
+          </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button class="btn-outline" id="btn-cancel" data-i18n="cancel">Cancel</button>
+          <button class="btn" id="btn-create" data-i18n="create">Create</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+

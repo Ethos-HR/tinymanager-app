@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Users</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    const headers = { 'Content-Type': 'application/json', 'X-Tenant-Id': 't1' };
+    async function load(){
+      try {
+        const r = await fetch('/app-users', { headers });
+        const j = await r.json();
+        const rows = document.getElementById('rows');
+        rows.innerHTML = '';
+        // Filter to show only users with login and password (users that can log in)
+        const loginUsers = (j.items||[]).filter(u => u.email && u.password);
+        loginUsers.forEach(u => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${u.name||'—'}</td>
+          <td>${u.email}</td>
+          <td>${u.role||'Member'}</td>
+          <td class="muted">${new Date(u.createdAt).toLocaleString?.()||''}</td>
+          <td style="width:140px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-ghost" title="Edit" data-edit="${u.id}"><span class="material-symbols-outlined">edit</span></button>
+              <button class="btn-danger-soft" title="Delete" data-del="${u.id}"><span class="material-symbols-outlined">delete</span> Remove</button>
+            </div>
+          </td>
+        `;
+        rows.appendChild(tr);
+      });
+      } catch (err) {
+        console.log('Load users error (expected without backend):', err);
+        const rows = document.getElementById('rows');
+        rows.innerHTML = '<tr><td colspan="5" class="muted">No users available (backend not running)</td></tr>';
+      }
+      rows.querySelectorAll('button[data-del]').forEach(btn => {
+        btn.addEventListener('click', async ()=>{
+          const id = btn.getAttribute('data-del');
+          if (!confirm('Delete this user?')) return;
+          const r = await fetch(`/app-users/${id}`, { method:'DELETE', headers });
+          const j = await r.json();
+          if (!j.ok) { alert('Failed to delete'); return; }
+          await load();
+        });
+      });
+      rows.querySelectorAll('button[data-edit]').forEach(btn => {
+        btn.addEventListener('click', ()=>{
+          const id = btn.getAttribute('data-edit');
+          openEdit(id);
+        });
+      });
+    }
+
+
+    async function openEdit(id){
+      const dlg = document.getElementById('modal');
+      dlg.style.display = 'flex';
+      dlg.setAttribute('data-id', id);
+      // fetch user to fill form
+      try {
+        const r = await fetch('/app-users', { headers });
+        const j = await r.json();
+        const u = (j.items||[]).find(x=>String(x.id)===String(id));
+        if (u){
+          document.getElementById('editName').value = u.name||'';
+          document.getElementById('editRole').value = u.role||'Member';
+        }
+      } catch{}
+    }
+    async function saveEdit(){
+      const dlg = document.getElementById('modal');
+      const id = dlg.getAttribute('data-id');
+      const name = String(document.getElementById('editName').value||'');
+      const role = String(document.getElementById('editRole').value||'Member');
+      const r = await fetch(`/app-users/${encodeURIComponent(id||'')}`, { method:'PATCH', headers, body: JSON.stringify({ name, role }) });
+      if (!r.ok) { const t = await r.text(); alert('Failed to update: '+t); return; }
+      dlg.style.display = 'none';
+      await load();
+    }
+    function closeEdit(){ document.getElementById('modal').style.display='none'; }
+
+    window.addEventListener('DOMContentLoaded', ()=>{
+      TM.initTheme(); TM.initShell('config-users');
+      load();
+      document.getElementById('btn-cancel').addEventListener('click', closeEdit);
+      document.getElementById('btn-save').addEventListener('click', saveEdit);
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 data-i18n="users">Users of the organization</h2>
+      </div>
+      <table class="table" style="margin-top:12px;">
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Created</th><th style="width:140px;">Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="modal" id="modal" style="display:none;">
+    <div class="card" style="width:min(520px, 92vw);">
+      <header style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>Edit user</strong>
+        <button class="btn-ghost" id="btn-cancel"><span class="material-symbols-outlined">close</span></button>
+      </header>
+      <div class="body">
+        <div class="grid" style="grid-template-columns: 1fr 160px; gap:10px;">
+          <input id="editName" class="input" placeholder="Name" />
+          <select id="editRole" class="select">
+            <option>Member</option>
+            <option>Admin</option>
+            <option>Owner</option>
+          </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button class="btn" id="btn-save">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+
+
+

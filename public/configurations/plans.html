@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Plans & Billing</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <style>
+    .plan-card {
+      position: relative;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      background: var(--card-bg);
+      transition: all 0.3s ease;
+    }
+    .plan-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-4px);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+    }
+    .plan-card.popular {
+      border-color: var(--primary);
+      position: relative;
+    }
+    .plan-card.popular::before {
+      content: '⭐ Popular';
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: white;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .plan-price {
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 16px 0;
+    }
+    .plan-features {
+      list-style: none;
+      padding: 0;
+      margin: 20px 0;
+    }
+    .plan-features li {
+      padding: 8px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .plan-features li::before {
+      content: '✓';
+      color: var(--success);
+      font-weight: bold;
+      font-size: 16px;
+    }
+    .plan-button {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-decoration: none;
+      text-align: center;
+      display: block;
+    }
+    .plan-button.primary {
+      background: var(--primary);
+      color: white;
+    }
+    .plan-button.primary:hover {
+      background: var(--primary-dark);
+      transform: translateY(-2px);
+    }
+    .plan-button.secondary {
+      background: var(--bg);
+      color: var(--text);
+      border: 2px solid var(--border);
+    }
+    .plan-button.secondary:hover {
+      border-color: var(--primary);
+    }
+    .current-plan {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 2px solid var(--success);
+    }
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: var(--muted);
+    }
+  </style>
+  <script>
+    let plans = [];
+    let currentSubscription = null;
+
+    async function loadPlansAndSubscription() {
+      try {
+        // Load available plans
+        const plansRes = await fetch('/api/plans', { credentials: 'include' });
+        if (plansRes.ok) {
+          const plansData = await plansRes.json();
+          plans = plansData.plans || [];
+        }
+
+        // Load current subscription
+        const subRes = await fetch('/api/payments/subscription', { credentials: 'include' });
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          currentSubscription = subData.subscription;
+        }
+
+        renderPlans();
+      } catch (error) {
+        console.error('Error loading plans:', error);
+        document.getElementById('plans-container').innerHTML = 
+          '<div class="loading">Erro ao carregar planos. Tente novamente.</div>';
+      }
+    }
+
+    function renderPlans() {
+      const container = document.getElementById('plans-container');
+      
+      if (plans.length === 0) {
+        container.innerHTML = '<div class="loading">Carregando planos...</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+
+      plans.forEach(plan => {
+        const isCurrentPlan = currentSubscription?.priceId === plan.priceId;
+        
+        const card = document.createElement('div');
+        card.className = `plan-card ${plan.popular ? 'popular' : ''}`;
+        
+        card.innerHTML = `
+          <div style="text-align: center;">
+            <h3 style="margin: 0; font-size: 1.5rem;">${plan.name}</h3>
+            <p style="color: var(--muted); margin: 8px 0;">${plan.description}</p>
+            <div class="plan-price">
+              $${plan.price}
+              <span style="font-size: 1rem; font-weight: normal; color: var(--muted);">/${plan.interval}</span>
+            </div>
+          </div>
+          
+          <ul class="plan-features">
+            ${plan.features.map(feature => `<li>${feature}</li>`).join('')}
+          </ul>
+          
+          <div style="margin-top: 24px;">
+            ${isCurrentPlan 
+              ? `<button class="plan-button current-plan" disabled>✓ Plano Atual</button>`
+              : plan.id === 'starter' && !currentSubscription
+                ? `<button class="plan-button secondary" onclick="createPaymentLink('${plan.id}', '${plan.priceId}')">Começar Gratuitamente</button>`
+                : `<button class="plan-button primary" onclick="createPaymentLink('${plan.id}', '${plan.priceId}')">
+                     ${currentSubscription ? 'Fazer Upgrade' : 'Escolher Plano'}
+                   </button>`
+            }
+          </div>
+        `;
+        
+        container.appendChild(card);
+      });
+
+      // Show current subscription info
+      if (currentSubscription) {
+        const subInfo = document.createElement('div');
+        subInfo.className = 'card';
+        subInfo.style.marginTop = '24px';
+        subInfo.innerHTML = `
+          <h3>Sua Assinatura Atual</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 16px;">
+            <div>
+              <div style="color: var(--muted); font-size: 0.9rem;">Status</div>
+              <div style="font-weight: 600; color: ${currentSubscription.status === 'active' ? 'var(--success)' : 'var(--warning)'};">
+                ${currentSubscription.status === 'active' ? '✓ Ativo' : currentSubscription.status}
+              </div>
+            </div>
+            <div>
+              <div style="color: var(--muted); font-size: 0.9rem;">Próxima cobrança</div>
+              <div style="font-weight: 600;">
+                ${currentSubscription.currentPeriodEnd ? new Date(currentSubscription.currentPeriodEnd).toLocaleDateString('pt-BR') : 'N/A'}
+              </div>
+            </div>
+            <div>
+              <div style="color: var(--muted); font-size: 0.9rem;">Ações</div>
+              <button class="btn btn-secondary" onclick="cancelCurrentSubscription('${currentSubscription.subscriptionId}')">
+                Cancelar Assinatura
+              </button>
+            </div>
+          </div>
+        `;
+        container.appendChild(subInfo);
+      }
+    }
+
+    async function createPaymentLink(planId, priceId) {
+      try {
+        const loadingBtn = event?.target;
+        if (loadingBtn) {
+          loadingBtn.disabled = true;
+          loadingBtn.textContent = 'Gerando link...';
+        }
+
+        const response = await fetch('/api/payments/create-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ planId, priceId })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          // Redirect to Stripe payment page
+          window.location.href = result.paymentUrl;
+        } else {
+          throw new Error(result.error || 'Failed to create payment link');
+        }
+      } catch (error) {
+        console.error('Error creating payment link:', error);
+        alert('Erro ao gerar link de pagamento: ' + error.message);
+        
+        if (loadingBtn) {
+          loadingBtn.disabled = false;
+          loadingBtn.textContent = loadingBtn.dataset.originalText || 'Escolher Plano';
+        }
+      }
+    }
+
+    async function cancelCurrentSubscription(subscriptionId) {
+      if (!confirm('Tem certeza que deseja cancelar sua assinatura? Esta ação não pode ser desfeita.')) {
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/payments/cancel-subscription', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ subscriptionId })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          alert('Assinatura cancelada com sucesso.');
+          await loadPlansAndSubscription(); // Reload page
+        } else {
+          throw new Error(result.error || 'Failed to cancel subscription');
+        }
+      } catch (error) {
+        console.error('Error cancelling subscription:', error);
+        alert('Erro ao cancelar assinatura: ' + error.message);
+      }
+    }
+
+    // Check for success/error parameters
+    window.addEventListener('DOMContentLoaded', () => {
+      TM.initTheme(); 
+      TM.initShell('configurations-plans');
+      
+      const urlParams = new URLSearchParams(window.location.search);
+      
+      if (urlParams.get('success') === 'true') {
+        const planName = urlParams.get('plan');
+        alert(`🎉 Pagamento processado com sucesso! ${planName ? `Bem-vindo ao plano ${planName}!` : ''}`);
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      
+      if (urlParams.get('cancelled') === 'true') {
+        alert('Pagamento cancelado. Você pode tentar novamente a qualquer momento.');
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      
+      loadPlansAndSubscription();
+    });
+  </script>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div style="text-align: center; margin-bottom: 32px;">
+      <h1>Escolha Seu Plano</h1>
+      <p style="color: var(--muted); font-size: 1.1rem;">Selecione o plano ideal para sua organização</p>
+    </div>
+    
+    <div id="plans-container" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px;">
+      <div class="loading">Carregando planos...</div>
+    </div>
+    
+    <div id="message" style="margin-top: 24px; padding: 16px; border-radius: 8px; display: none;"></div>
+  </div>
+</body>
+</html>
+
+
+
+
+
+

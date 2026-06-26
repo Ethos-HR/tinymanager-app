@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Accept Invite</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let currentInvite = null;
+
+    async function loadPendingInvites() {
+      try {
+        // Check if there's a token in URL (from email link)
+        const urlParams = new URLSearchParams(window.location.search);
+        const tokenFromUrl = urlParams.get('token');
+        
+        if (tokenFromUrl) {
+          // Auto-accept invite from email link
+          try {
+            await acceptInvite(null, tokenFromUrl);
+            return;
+          } catch (error) {
+            console.error('Failed to auto-accept invite:', error);
+            // Continue to show pending invites page
+          }
+        }
+        
+        const r = await fetch('/api/invites/pending', { credentials: 'include' });
+        if (!r.ok) {
+          if (r.status === 401) {
+            // Not logged in, redirect to login with return URL and token
+            const returnUrl = encodeURIComponent(window.location.href);
+            window.location.href = `/login.html?next=${returnUrl}`;
+            return;
+          }
+          throw new Error('Failed to load pending invites');
+        }
+        
+        const j = await r.json();
+        const invites = j.items || [];
+        
+        const container = document.getElementById('invites-container');
+        if (invites.length === 0) {
+          container.innerHTML = '<div class="empty-state">No pending invites found.</div>';
+          return;
+        }
+        
+        container.innerHTML = '';
+        invites.forEach(invite => {
+          const card = document.createElement('div');
+          card.className = 'invite-card';
+          card.innerHTML = `
+            <div class="invite-header">
+              <h3>${invite.organization.name}</h3>
+              <span class="role-badge ${invite.role.toLowerCase()}">${invite.role}</span>
+            </div>
+            <div class="invite-details">
+              <p>You have been invited to join <strong>${invite.organization.name}</strong> as a <strong>${invite.role}</strong>.</p>
+              <p class="muted">Invited by: ${invite.createdBy?.name || invite.createdBy?.email || 'Unknown'}</p>
+              <p class="muted">Expires: ${new Date(invite.expiresAt).toLocaleDateString()}</p>
+            </div>
+            <div class="invite-actions">
+              <button class="btn btn-primary" onclick="acceptInvite('${invite.id}', '${invite.token}')">Accept</button>
+              <button class="btn btn-secondary" onclick="rejectInvite('${invite.id}')">Decline</button>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+        
+      } catch (error) {
+        console.error('Error loading invites:', error);
+        document.getElementById('invites-container').innerHTML = 
+          '<div class="error">Failed to load pending invites. Please try again.</div>';
+      }
+    }
+
+    async function acceptInvite(inviteId, token) {
+      try {
+        const r = await fetch('/api/invites/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ token })
+        });
+        
+        if (!r.ok) {
+          const errorData = await r.json().catch(() => ({ message: 'Failed to accept invite' }));
+          throw new Error(errorData.message || 'Failed to accept invite');
+        }
+        
+        const result = await r.json();
+        
+        // Show success message
+        showMessage('Invite accepted successfully! Redirecting to dashboard...', 'success');
+        
+        // Redirect to dashboard after 2 seconds
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 2000);
+        
+      } catch (error) {
+        console.error('Error accepting invite:', error);
+        showMessage('Failed to accept invite: ' + error.message, 'error');
+      }
+    }
+
+    async function rejectInvite(inviteId) {
+      if (!confirm('Are you sure you want to decline this invitation?')) return;
+      
+      try {
+        const r = await fetch(`/api/invites/${inviteId}/reject`, {
+          method: 'POST',
+          credentials: 'include'
+        });
+        
+        if (!r.ok) {
+          const errorData = await r.json().catch(() => ({ message: 'Failed to reject invite' }));
+          throw new Error(errorData.message || 'Failed to reject invite');
+        }
+        
+        showMessage('Invite declined', 'success');
+        await loadPendingInvites();
+        
+      } catch (error) {
+        console.error('Error rejecting invite:', error);
+        showMessage('Failed to decline invite: ' + error.message, 'error');
+      }
+    }
+
+    function showMessage(message, type) {
+      const msgEl = document.getElementById('message');
+      if (msgEl) {
+        msgEl.textContent = message;
+        msgEl.className = `message ${type}`;
+        msgEl.style.display = 'block';
+        setTimeout(() => { msgEl.style.display = 'none'; }, 5000);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      TM.initTheme();
+      TM.initShell('invite');
+      loadPendingInvites();
+    });
+  </script>
+  <style>
+    .invite-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 16px;
+      background: var(--card-bg);
+    }
+    
+    .invite-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    
+    .invite-header h3 {
+      margin: 0;
+      color: var(--text);
+    }
+    
+    .role-badge {
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+    
+    .role-badge.owner {
+      background: var(--primary);
+      color: white;
+    }
+    
+    .role-badge.admin {
+      background: var(--warning);
+      color: white;
+    }
+    
+    .role-badge.member {
+      background: var(--muted);
+      color: var(--text);
+    }
+    
+    .invite-details {
+      margin-bottom: 16px;
+    }
+    
+    .invite-actions {
+      display: flex;
+      gap: 8px;
+    }
+    
+    .empty-state {
+      text-align: center;
+      padding: 40px;
+      color: var(--muted);
+    }
+    
+    .error {
+      background: var(--error-bg);
+      color: var(--error);
+      padding: 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    
+    .message {
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    
+    .message.success {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid var(--success);
+    }
+    
+    .message.error {
+      background: var(--error-bg);
+      color: var(--error);
+      border: 1px solid var(--error);
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <h2>Organization Invites</h2>
+      <p class="muted">Accept or decline your pending organization invitations.</p>
+      
+      <div id="message" style="display: none;"></div>
+      
+      <div id="invites-container">
+        <div class="loading">Loading pending invites...</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Controle de ponto</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <script>
+    let entries = [];
+    let managedMembers = [];
+
+    function t(key) {
+      return (typeof TM !== 'undefined' && TM.t) ? TM.t(key) : key;
+    }
+
+    function localDateAndTimeToISO(dateStr, timeStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const [hh, mm] = (timeStr || '12:00').split(':').map(Number);
+      return new Date(y, m - 1, d, hh, mm, 0, 0).toISOString();
+    }
+
+    async function parseApiErrorResponse(r) {
+      const text = await r.text();
+      try {
+        const j = JSON.parse(text);
+        return j.message || j.error || text || ('HTTP ' + r.status);
+      } catch {
+        if (r.status === 404) return 'Recurso não encontrado';
+        if (r.status >= 500) return 'Erro no servidor';
+        return text || ('HTTP ' + r.status);
+      }
+    }
+
+    function getDefaultFromDate() {
+      const d = new Date();
+      d.setDate(d.getDate() - 7);
+      return d.toISOString().slice(0, 10);
+    }
+    function getDefaultToDate() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    async function loadManagedMembers() {
+      try {
+        const r = await fetch('/api/managed-members?pageSize=500', { credentials: 'include' });
+        if (!r.ok) return;
+        const j = await r.json();
+        managedMembers = j.items || [];
+      } catch (e) {
+        console.error('Load members:', e);
+      }
+    }
+
+    async function loadTimeClock() {
+      const fromEl = document.getElementById('filter-from');
+      const toEl = document.getElementById('filter-to');
+      const from = (fromEl && fromEl.value) || getDefaultFromDate();
+      const to = (toEl && toEl.value) || getDefaultToDate();
+      if (from > to) {
+        alert(t('invalid_date_range') || 'Data inicial deve ser anterior à data final.');
+        return;
+      }
+      const btn = document.getElementById('btn-load');
+      if (btn) { btn.disabled = true; btn.textContent = (t('loading') || 'Carregando...'); }
+      try {
+        const r = await fetch(`/api/time-clock?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { credentials: 'include' });
+        if (!r.ok) throw new Error(await parseApiErrorResponse(r));
+        const j = await r.json();
+        entries = j.items || [];
+        renderTable();
+      } catch (e) {
+        console.error('Load time clock:', e);
+        entries = [];
+        renderTable();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = t('time_clock_apply') || 'Atualizar'; }
+      }
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('timeclock-rows');
+      if (!tbody) return;
+      if (entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">' + (t('time_clock_no_data') || 'Nenhum registro no período.') + '</td></tr>';
+        return;
+      }
+      tbody.innerHTML = entries.map(e => {
+        const sourceLabel = e.source === 'manual' ? (t('time_clock_manual') || 'Registrado') : (t('time_clock_estimated') || 'Estimado');
+        const sourceClass = e.source === 'manual' ? 'badge' : 'muted';
+        return `<tr>
+          <td>${e.managedMemberName || e.managedMemberId}</td>
+          <td>${e.date}</td>
+          <td>${formatTime(e.clockInAt)}</td>
+          <td>${formatTime(e.clockOutAt)}</td>
+          <td><span class="${sourceClass}">${sourceLabel}</span></td>
+          <td><button type="button" class="btn-ghost" onclick="openRegisterModal('${e.managedMemberId}', '${e.managedMemberName || ''}', '${e.date}', '${e.clockInAt || ''}', '${e.clockOutAt || ''}')" title="${t('time_clock_register') || 'Registrar/editar'}"><span class="material-symbols-outlined">edit</span></button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openRegisterModal(memberId, memberName, date, clockInAt, clockOutAt) {
+      document.getElementById('modal-member-id').value = memberId;
+      document.getElementById('modal-member-name').textContent = memberName || memberId;
+      document.getElementById('modal-date').value = date;
+      document.getElementById('modal-clock-in').value = clockInAt ? new Date(clockInAt).toTimeString().slice(0, 5) : '';
+      document.getElementById('modal-clock-out').value = clockOutAt ? new Date(clockOutAt).toTimeString().slice(0, 5) : '';
+      document.getElementById('timeclock-modal').style.display = 'flex';
+    }
+
+    function closeRegisterModal() {
+      document.getElementById('timeclock-modal').style.display = 'none';
+    }
+
+    async function saveTimeClock(e) {
+      e.preventDefault();
+      const memberId = document.getElementById('modal-member-id').value;
+      const date = document.getElementById('modal-date').value;
+      const clockIn = document.getElementById('modal-clock-in').value;
+      const clockOut = document.getElementById('modal-clock-out').value;
+      if (!memberId || !date) return;
+      const clockInAt = clockIn ? localDateAndTimeToISO(date, clockIn) : null;
+      const clockOutAt = clockOut ? localDateAndTimeToISO(date, clockOut) : null;
+      if (!clockInAt && !clockOutAt) {
+        alert(t('time_clock_require_one') || 'Informe pelo menos entrada ou saída.');
+        return;
+      }
+      const btn = document.getElementById('modal-save-btn');
+      if (btn) { btn.disabled = true; }
+      try {
+        const r = await fetch(`/api/managed-members/${encodeURIComponent(memberId)}/time-clock`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date, clockInAt, clockOutAt }),
+        });
+        if (!r.ok) throw new Error(await parseApiErrorResponse(r));
+        closeRegisterModal();
+        loadTimeClock();
+      } catch (err) {
+        alert(err.message || 'Erro ao salvar');
+      } finally {
+        if (btn) { btn.disabled = false; }
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      TM.initTheme();
+      TM.initShell('team-time-clock');
+      await loadManagedMembers();
+      const fromEl = document.getElementById('filter-from');
+      const toEl = document.getElementById('filter-to');
+      if (fromEl) fromEl.value = getDefaultFromDate();
+      if (toEl) toEl.value = getDefaultToDate();
+      await loadTimeClock();
+      document.getElementById('timeclock-modal')?.addEventListener('click', (ev) => {
+        if (ev.target.id === 'timeclock-modal') closeRegisterModal();
+      });
+    });
+  </script>
+  <style>
+    .time-clock-filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+    .time-clock-filters input[type="date"] { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+    #timeclock-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; padding: 20px; }
+    #timeclock-modal .modal-content { background: var(--card); border-radius: 12px; padding: 24px; max-width: 420px; width: 100%; }
+    #timeclock-modal .form-group { margin-bottom: 16px; }
+    #timeclock-modal .form-group label { display: block; margin-bottom: 6px; font-weight: 500; }
+    #timeclock-modal .form-group input { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; }
+    #timeclock-modal .form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  <div class="page container">
+    <div class="card">
+      <h2 style="margin-top:0;"><span class="material-symbols-outlined" style="vertical-align:middle; margin-right:8px;">schedule</span><span data-i18n="time_clock_title">Controle de ponto</span></h2>
+      <p class="muted" style="margin-bottom:20px;" data-i18n="time_clock_description">Registre entrada e saída dos managed members. Sem registro manual, é usada a estimativa pelo primeiro e último evento do dia.</p>
+      <div class="time-clock-filters">
+        <label><span data-i18n="date_from">De</span> <input type="date" id="filter-from" /></label>
+        <label><span data-i18n="date_to">Até</span> <input type="date" id="filter-to" /></label>
+        <button type="button" class="btn" id="btn-load" onclick="loadTimeClock()"><span data-i18n="time_clock_apply">Atualizar</span></button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="table" style="width:100%;">
+          <thead>
+            <tr>
+              <th data-i18n="member">Colaborador</th>
+              <th data-i18n="date">Data</th>
+              <th data-i18n="time_clock_entrada">Entrada</th>
+              <th data-i18n="time_clock_saida">Saída</th>
+              <th data-i18n="time_clock_origin">Origem</th>
+              <th style="width:80px;"></th>
+            </tr>
+          </thead>
+          <tbody id="timeclock-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="timeclock-modal">
+    <div class="modal-content">
+      <h3 style="margin-top:0;" data-i18n="time_clock_register">Registrar ponto</h3>
+      <p class="muted"><strong data-i18n="member">Colaborador</strong>: <span id="modal-member-name"></span></p>
+      <input type="hidden" id="modal-member-id" />
+      <form onsubmit="saveTimeClock(event)">
+        <div class="form-group">
+          <label data-i18n="date">Data</label>
+          <input type="date" id="modal-date" required />
+        </div>
+        <div class="form-group">
+          <label data-i18n="time_clock_entrada">Entrada</label>
+          <input type="time" id="modal-clock-in" />
+        </div>
+        <div class="form-group">
+          <label data-i18n="time_clock_saida">Saída</label>
+          <input type="time" id="modal-clock-out" />
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-ghost" onclick="closeRegisterModal()"><span data-i18n="cancel">Cancelar</span></button>
+          <button type="submit" class="btn" id="modal-save-btn"><span data-i18n="save">Salvar</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

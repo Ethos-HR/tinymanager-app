@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TinyManager • Notification Settings</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/app.js"></script>
+  <style>
+    .notification-settings {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    
+    .settings-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    
+    .settings-section h3 {
+      margin: 0 0 16px 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    
+    .setting-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    
+    .setting-item:last-child {
+      border-bottom: none;
+    }
+    
+    .setting-label {
+      flex: 1;
+    }
+    
+    .setting-label h4 {
+      margin: 0 0 4px 0;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text);
+    }
+    
+    .setting-label p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    
+    .toggle-switch {
+      position: relative;
+      width: 48px;
+      height: 24px;
+      background: var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    
+    .toggle-switch.active {
+      background: var(--brand);
+    }
+    
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.3s;
+    }
+    
+    .toggle-switch.active::after {
+      transform: translateX(24px);
+    }
+    
+    .notification-types {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    
+    .type-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    
+    .type-item input[type="checkbox"] {
+      margin: 0;
+    }
+    
+    .test-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-top: 24px;
+    }
+    
+    .test-buttons {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    
+    .test-btn {
+      padding: 8px 16px;
+      background: var(--brand);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    
+    .test-btn:hover {
+      background: var(--brand-2);
+    }
+    
+    .status-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    
+    .status-connected {
+      background: rgba(34, 197, 94, 0.1);
+      color: #22c55e;
+    }
+    
+    .status-disconnected {
+      background: rgba(239, 68, 68, 0.1);
+      color: #ef4444;
+    }
+  </style>
+</head>
+<body>
+  <tm-header></tm-header>
+  <div id="sidebar"></div>
+  
+  <div class="notification-settings">
+    <div class="settings-section">
+      <h3>Notification Channels</h3>
+      
+      <div class="setting-item">
+        <div class="setting-label">
+          <h4>In-App Notifications</h4>
+          <p>Show notifications in the application</p>
+        </div>
+        <div class="toggle-switch" id="inApp-toggle"></div>
+      </div>
+      
+      <div class="setting-item">
+        <div class="setting-label">
+          <h4>Email Notifications</h4>
+          <p>Send notifications via email</p>
+        </div>
+        <div class="toggle-switch" id="email-toggle"></div>
+      </div>
+      
+      <div class="setting-item">
+        <div class="setting-label">
+          <h4>Push Notifications</h4>
+          <p>Send push notifications to your device</p>
+        </div>
+        <div class="toggle-switch" id="push-toggle"></div>
+      </div>
+    </div>
+    
+    <div class="settings-section">
+      <h3>Notification Types</h3>
+      <p style="margin: 0 0 16px 0; color: var(--muted);">Choose which types of notifications you want to receive</p>
+      
+      <div class="notification-types">
+        <div class="type-item">
+          <input type="checkbox" id="type-invite" checked>
+          <label for="type-invite">Invitations</label>
+        </div>
+        <div class="type-item">
+          <input type="checkbox" id="type-organization" checked>
+          <label for="type-organization">Organization Events</label>
+        </div>
+        <div class="type-item">
+          <input type="checkbox" id="type-system" checked>
+          <label for="type-system">System Updates</label>
+        </div>
+        <div class="type-item">
+          <input type="checkbox" id="type-error" checked>
+          <label for="type-error">Errors</label>
+        </div>
+        <div class="type-item">
+          <input type="checkbox" id="type-warning">
+          <label for="type-warning">Warnings</label>
+        </div>
+        <div class="type-item">
+          <input type="checkbox" id="type-info">
+          <label for="type-info">General Info</label>
+        </div>
+      </div>
+    </div>
+    
+    <div class="test-section">
+      <h3>Test Notifications</h3>
+      <p style="margin: 0 0 16px 0; color: var(--muted);">Test your notification settings</p>
+      
+      <div class="test-buttons">
+        <button class="test-btn" onclick="sendTestNotification('invite')">Test Invitation</button>
+        <button class="test-btn" onclick="sendTestNotification('organization')">Test Organization</button>
+        <button class="test-btn" onclick="sendTestNotification('system')">Test System</button>
+        <button class="test-btn" onclick="sendTestNotification('error')">Test Error</button>
+        <button class="test-btn" onclick="sendTestNotification('warning')">Test Warning</button>
+        <button class="test-btn" onclick="sendTestNotification('info')">Test Info</button>
+      </div>
+      
+      <div style="margin-top: 16px;">
+        <span>WebSocket Status: </span>
+        <span id="ws-status" class="status-indicator status-disconnected">Disconnected</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Inicializar página
+    document.addEventListener('DOMContentLoaded', () => {
+      TM.initTheme();
+      TM.initShell('configurations-notifications');
+      loadNotificationPreferences();
+      setupEventListeners();
+      checkWebSocketStatus();
+    });
+
+    function setupEventListeners() {
+      // Toggle switches
+      document.querySelectorAll('.toggle-switch').forEach(toggle => {
+        toggle.addEventListener('click', () => {
+          toggle.classList.toggle('active');
+          savePreferences();
+        });
+      });
+
+      // Checkboxes
+      document.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
+        checkbox.addEventListener('change', savePreferences);
+      });
+    }
+
+    async function loadNotificationPreferences() {
+      try {
+        const response = await fetch('/api/notifications/preferences');
+        if (response.ok) {
+          const prefs = await response.json();
+          
+          // Aplicar preferências
+          document.getElementById('inApp-toggle').classList.toggle('active', prefs.inApp);
+          document.getElementById('email-toggle').classList.toggle('active', prefs.email);
+          document.getElementById('push-toggle').classList.toggle('active', prefs.push);
+          
+          // Tipos de notificação
+          Object.keys(prefs.types).forEach(type => {
+            const checkbox = document.getElementById(`type-${type}`);
+            if (checkbox) {
+              checkbox.checked = prefs.types[type];
+            }
+          });
+        }
+      } catch (error) {
+        console.error('Error loading preferences:', error);
+      }
+    }
+
+    async function savePreferences() {
+      const preferences = {
+        inApp: document.getElementById('inApp-toggle').classList.contains('active'),
+        email: document.getElementById('email-toggle').classList.contains('active'),
+        push: document.getElementById('push-toggle').classList.contains('active'),
+        types: {
+          invite: document.getElementById('type-invite').checked,
+          organization: document.getElementById('type-organization').checked,
+          system: document.getElementById('type-system').checked,
+          error: document.getElementById('type-error').checked,
+          warning: document.getElementById('type-warning').checked,
+          info: document.getElementById('type-info').checked
+        }
+      };
+
+      try {
+        const response = await fetch('/api/notifications/preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(preferences)
+        });
+        
+        if (response.ok) {
+          console.log('Preferences saved');
+        }
+      } catch (error) {
+        console.error('Error saving preferences:', error);
+      }
+    }
+
+    async function sendTestNotification(type) {
+      const notification = {
+        type: type,
+        title: `Test ${type.charAt(0).toUpperCase() + type.slice(1)}`,
+        message: `This is a test ${type} notification`,
+        timestamp: new Date().toISOString()
+      };
+
+      try {
+        // Enviar via WebSocket se disponível
+        if (window.addNotification) {
+          window.addNotification(notification);
+        }
+
+        // Também enviar via API
+        const response = await fetch('/api/notifications/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: 'test-user',
+            notification: notification
+          })
+        });
+
+        if (response.ok) {
+          console.log('Test notification sent');
+        }
+      } catch (error) {
+        console.error('Error sending test notification:', error);
+      }
+    }
+
+    function checkWebSocketStatus() {
+      const statusEl = document.getElementById('ws-status');
+      
+      // Verificar se WebSocket está conectado
+      if (window.notificationSystem && window.notificationSystem.ws) {
+        const ws = window.notificationSystem.ws;
+        if (ws.readyState === WebSocket.OPEN) {
+          statusEl.textContent = 'Connected';
+          statusEl.className = 'status-indicator status-connected';
+        } else {
+          statusEl.textContent = 'Disconnected';
+          statusEl.className = 'status-indicator status-disconnected';
+        }
+      } else {
+        statusEl.textContent = 'Not Available';
+        statusEl.className = 'status-indicator status-disconnected';
+      }
+    }
+
+    // Verificar status periodicamente
+    setInterval(checkWebSocketStatus, 5000);
+  </script>
+</body>
+</html>
